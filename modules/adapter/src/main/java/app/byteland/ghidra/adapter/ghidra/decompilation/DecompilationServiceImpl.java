@@ -17,28 +17,39 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.function.LongSupplier;
 
 public final class DecompilationServiceImpl implements DecompilationService {
   private final GhidraSession context;
   private final DecompilerPool decompilerPool;
+  private final LongSupplier nanoTime;
 
   public DecompilationServiceImpl(GhidraSession context) {
     this(
         DecompilerPool.forSession(Objects.requireNonNull(context, "context")),
-        context);
+        context,
+        System::nanoTime);
   }
 
   DecompilationServiceImpl(GhidraSession context, LeasePool<DecompInterface> decompilerPool) {
+    this(context, decompilerPool, System::nanoTime);
+  }
+
+  DecompilationServiceImpl(
+      GhidraSession context, LeasePool<DecompInterface> decompilerPool, LongSupplier nanoTime) {
     this(
         new DecompilerPool(
             Objects.requireNonNull(decompilerPool, "decompilerPool"),
             Objects.requireNonNull(context, "context")::currentProgramOrNull),
-        context);
+        context,
+        Objects.requireNonNull(nanoTime, "nanoTime"));
   }
 
-  private DecompilationServiceImpl(DecompilerPool decompilerPool, GhidraSession context) {
+  private DecompilationServiceImpl(
+      DecompilerPool decompilerPool, GhidraSession context, LongSupplier nanoTime) {
     this.context = Objects.requireNonNull(context, "context");
     this.decompilerPool = Objects.requireNonNull(decompilerPool, "decompilerPool");
+    this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
   }
 
   /** Creates a decompilation service that shares {@code decompilerPool}. */
@@ -46,7 +57,8 @@ public final class DecompilationServiceImpl implements DecompilationService {
       GhidraSession context, DecompilerPool decompilerPool) {
     return new DecompilationServiceImpl(
         Objects.requireNonNull(decompilerPool, "decompilerPool"),
-        Objects.requireNonNull(context, "context"));
+        Objects.requireNonNull(context, "context"),
+        System::nanoTime);
   }
 
   @Override
@@ -83,7 +95,7 @@ public final class DecompilationServiceImpl implements DecompilationService {
   private DecompilationResource decompile(
       Function function, int timeoutMs, DecompilationResource.Format format,
       boolean includeComments) {
-    long startedAt = System.nanoTime();
+    long startedAt = nanoTime.getAsLong();
     DecompileResults results = decompilerPool.decompile(function, timeoutMs, includeComments);
     boolean completed = results.decompileCompleted();
     List<String> warnings = new ArrayList<>();
@@ -112,12 +124,13 @@ public final class DecompilationServiceImpl implements DecompilationService {
     }
     FunctionComments comments =
         includeComments
-            ? FunctionComments.read(function, startedAt, timeoutMs, completed, warnings)
+            ? FunctionComments.read(function, startedAt, timeoutMs, completed, warnings, nanoTime)
             : null;
+    long elapsedMs = Math.max(0L, nanoTime.getAsLong() - startedAt) / 1_000_000L;
     return new DecompilationResource(
         AddressUtil.canonicalAddress(function.getEntryPoint()),
         function.getName(), effectiveFormat, completed,
-        Math.max(0L, (System.nanoTime() - startedAt) / 1_000_000L),
+        elapsedMs,
         code, tokens, lines, localVariables,
         comments == null ? null : comments.items(),
         comments == null ? null : comments.complete(), warnings);

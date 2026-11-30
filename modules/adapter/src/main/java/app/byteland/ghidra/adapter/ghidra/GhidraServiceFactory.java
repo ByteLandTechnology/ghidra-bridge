@@ -29,7 +29,7 @@ import ghidra.app.script.GhidraScript;
 import java.util.Objects;
 
 /**
- * Creates bridge service implementations for a Ghidra script session.
+ * Creates bridge service implementations for a Ghidra script or GUI session.
  */
 public final class GhidraServiceFactory {
   private GhidraServiceFactory() {}
@@ -42,8 +42,25 @@ public final class GhidraServiceFactory {
    */
   public static BridgeServices create(GhidraScript script) {
     Objects.requireNonNull(script, "script");
-    GhidraSession context = new GhidraSession(script);
-    return create(context, context.currentProgram().getName());
+    return create(new GhidraSession(script));
+  }
+
+  static BridgeServices create(
+      GhidraScript script, CppSymbolIndexConfig indexConfig, CppDemangler demangler) {
+    Objects.requireNonNull(script, "script");
+    return create(new GhidraSession(script, indexConfig, demangler));
+  }
+
+  static BridgeServices create(GhidraSession context) {
+    Objects.requireNonNull(context, "context");
+    String programName;
+    try {
+      programName = context.currentProgram().getName();
+    } catch (RuntimeException failure) {
+      context.close();
+      throw failure;
+    }
+    return create(context, programName);
   }
 
   /**
@@ -60,46 +77,69 @@ public final class GhidraServiceFactory {
             ? "ghidra-bridge"
             : fallbackProgramName;
     DecompilerPool decompilerPool = DecompilerPool.forSession(context);
+    DecompilationServiceImpl decompilationService = null;
+    AnalysisServiceImpl analysisService = null;
+    boolean initialized = false;
+    try {
+      ProgramService programService = new ProgramServiceImpl(context);
+      FunctionService functionService = new FunctionServiceImpl(context, decompilerPool);
+      GlobalVariableService globalVariableService = new GlobalVariableServiceImpl(context);
+      MemoryService memoryService = new MemoryServiceImpl(context);
+      ListingService listingService = new ListingServiceImpl(context);
+      decompilationService = DecompilationServiceImpl.withPool(context, decompilerPool);
+      analysisService = new AnalysisServiceImpl(context);
+      context.onProgramClosed(decompilationService::releaseProgram);
+      context.onProgramClosed(analysisService::releaseProgram);
+      SymbolService symbolService = new SymbolServiceImpl(context);
+      ReferenceService referenceService = new ReferenceServiceImpl(context);
+      CommentService commentService = new CommentServiceImpl(context);
+      AddressService addressService = new AddressServiceImpl(context);
+      DataTypeService dataTypeService = new DataTypeServiceImpl(context);
 
-    ProgramService programService = new ProgramServiceImpl(context);
-    FunctionService functionService = new FunctionServiceImpl(context, decompilerPool);
-    GlobalVariableService globalVariableService = new GlobalVariableServiceImpl(context);
-    MemoryService memoryService = new MemoryServiceImpl(context);
-    ListingService listingService = new ListingServiceImpl(context);
-    DecompilationServiceImpl decompilationService =
-        DecompilationServiceImpl.withPool(context, decompilerPool);
-    AnalysisServiceImpl analysisService = new AnalysisServiceImpl(context);
-    context.onProgramClosed(decompilationService::releaseProgram);
-    context.onProgramClosed(analysisService::releaseProgram);
-    SymbolService symbolService = new SymbolServiceImpl(context);
-    ReferenceService referenceService = new ReferenceServiceImpl(context);
-    CommentService commentService = new CommentServiceImpl(context);
-    AddressService addressService = new AddressServiceImpl(context);
-    DataTypeService dataTypeService = new DataTypeServiceImpl(context);
-
-    return new BridgeServices(
-        programService,
-        addressService,
-        commentService,
-        referenceService,
-        memoryService,
-        listingService,
-        functionService,
-        globalVariableService,
-        analysisService,
-        decompilationService,
-        symbolService,
-        dataTypeService,
-        new TransactionRunner() {
-          @Override
-          public <T> T run(Operation<T> operation) {
-            return context.withTransaction(operation::execute);
+      context.startCppSymbolPrewarm();
+      BridgeServices services =
+          new BridgeServices(
+              programService,
+              addressService,
+              commentService,
+              referenceService,
+              memoryService,
+              listingService,
+              functionService,
+              globalVariableService,
+              analysisService,
+              decompilationService,
+              symbolService,
+              dataTypeService,
+              new TransactionRunner() {
+                @Override
+                public <T> T run(Operation<T> operation) {
+                  return context.withTransaction(operation::execute);
+                }
+              },
+              fallback,
+              () -> {
+                var program = context.currentProgramOrNull();
+                return program == null ? fallback : program.getName();
+              });
+      initialized = true;
+      return services;
+    } finally {
+      if (!initialized) {
+        try {
+          if (decompilationService != null) {
+            decompilationService.close();
+          } else {
+            decompilerPool.close();
           }
-        },
-        fallback,
-        () -> {
-          var program = context.currentProgramOrNull();
-          return program == null ? fallback : program.getName();
-        });
+        } finally {
+          if (analysisService != null) {
+            analysisService.close();
+          } else {
+            context.close();
+          }
+        }
+      }
+    }
   }
 }
