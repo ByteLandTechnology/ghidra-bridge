@@ -149,11 +149,14 @@ public final class AnalysisServiceImpl implements AnalysisService {
       activeStates = List.copyOf(states.values());
       states.clear();
     }
-    for (ProgramAnalysisState state : activeStates) {
-      stopState(state);
-    }
-    if (context != null) {
-      context.close();
+    try {
+      for (ProgramAnalysisState state : activeStates) {
+        stopState(state);
+      }
+    } finally {
+      if (context != null) {
+        context.close();
+      }
     }
   }
 

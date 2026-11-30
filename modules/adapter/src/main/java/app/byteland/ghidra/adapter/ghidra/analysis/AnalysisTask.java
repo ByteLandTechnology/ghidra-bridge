@@ -79,78 +79,83 @@ final class AnalysisTask {
       AutoAnalysisManager manager,
       Program program,
       AnalysisOptionChange optionChange) {
-    Map<String, String> previousAnalysisOptions = null;
-    AnalysisResource.Status terminalStatus = AnalysisResource.Status.FAILED;
-    String terminalError = null;
-    AtomicBoolean managerCancelled = new AtomicBoolean(false);
-    AutoAnalysisManagerListener listener =
-        (ignored, cancelled) -> managerCancelled.compareAndSet(false, cancelled);
-    boolean listenerRegistered = false;
+    context.onAnalysisStarted(program);
     try {
-      manager.addListener(listener);
-      listenerRegistered = true;
-      monitor.setMessage("Initializing analysis");
-      if (monitor.isCancelled()) {
-        terminalStatus = AnalysisResource.Status.CANCELLED;
-        return new TaskOutcome(terminalStatus, null);
-      }
-      if (manager.isAnalyzing()) {
-        throw new IllegalStateException(
-            "Ghidra analysis started before the bridge task acquired the analysis manager");
-      }
-      if (optionChange != null) {
-        previousAnalysisOptions = optionChange.previous();
-        applyAnalyzerSelection(context, program, optionChange.updates());
-      }
-      if (monitor.isCancelled()) {
-        terminalStatus = AnalysisResource.Status.CANCELLED;
-      } else {
-        monitor.setIndeterminate(true);
-        monitor.setMessage("Running analysis");
-        manager.initializeOptions();
-        runAnalysis(manager, program);
-        AnalysisManagerWait.awaitIdle(manager);
-        if (monitor.isCancelled() || managerCancelled.get()) {
+      Map<String, String> previousAnalysisOptions = null;
+      AnalysisResource.Status terminalStatus = AnalysisResource.Status.FAILED;
+      String terminalError = null;
+      AtomicBoolean managerCancelled = new AtomicBoolean(false);
+      AutoAnalysisManagerListener listener =
+          (ignored, cancelled) -> managerCancelled.compareAndSet(false, cancelled);
+      boolean listenerRegistered = false;
+      try {
+        manager.addListener(listener);
+        listenerRegistered = true;
+        monitor.setMessage("Initializing analysis");
+        if (monitor.isCancelled()) {
+          terminalStatus = AnalysisResource.Status.CANCELLED;
+          return new TaskOutcome(terminalStatus, null);
+        }
+        if (manager.isAnalyzing()) {
+          throw new IllegalStateException(
+              "Ghidra analysis started before the bridge task acquired the analysis manager");
+        }
+        if (optionChange != null) {
+          previousAnalysisOptions = optionChange.previous();
+          applyAnalyzerSelection(context, program, optionChange.updates());
+        }
+        if (monitor.isCancelled()) {
           terminalStatus = AnalysisResource.Status.CANCELLED;
         } else {
-          terminalStatus = AnalysisResource.Status.COMPLETED;
+          monitor.setIndeterminate(true);
+          monitor.setMessage("Running analysis");
+          manager.initializeOptions();
+          runAnalysis(manager, program);
+          AnalysisManagerWait.awaitIdle(manager);
+          if (monitor.isCancelled() || managerCancelled.get()) {
+            terminalStatus = AnalysisResource.Status.CANCELLED;
+          } else {
+            terminalStatus = AnalysisResource.Status.COMPLETED;
+          }
         }
-      }
-    } catch (RuntimeException failure) {
-      terminalStatus = AnalysisResource.Status.FAILED;
-      terminalError = errorMessage(failure);
-    } finally {
-      if (listenerRegistered) {
-        try {
-          manager.removeListener(listener);
-        } catch (RuntimeException cleanupFailure) {
-          terminalStatus = AnalysisResource.Status.FAILED;
-          terminalError = appendError(terminalError, errorMessage(cleanupFailure));
-        }
-      }
-      String restoreError =
-          restoreAnalyzerSelection(context, manager, program, previousAnalysisOptions);
-      if (restoreError != null) {
+      } catch (RuntimeException failure) {
         terminalStatus = AnalysisResource.Status.FAILED;
-        terminalError = appendError(terminalError, restoreError);
+        terminalError = errorMessage(failure);
+      } finally {
+        if (listenerRegistered) {
+          try {
+            manager.removeListener(listener);
+          } catch (RuntimeException cleanupFailure) {
+            terminalStatus = AnalysisResource.Status.FAILED;
+            terminalError = appendError(terminalError, errorMessage(cleanupFailure));
+          }
+        }
+        String restoreError =
+            restoreAnalyzerSelection(context, manager, program, previousAnalysisOptions);
+        if (restoreError != null) {
+          terminalStatus = AnalysisResource.Status.FAILED;
+          terminalError = appendError(terminalError, restoreError);
+        }
       }
+      if (terminalStatus == AnalysisResource.Status.COMPLETED) {
+        if (monitor.isCancelled()) {
+          return new TaskOutcome(AnalysisResource.Status.CANCELLED, null);
+        }
+        try {
+          context.withProgramTransaction(
+              program,
+              () -> {
+                GhidraProgramUtilities.markProgramAnalyzed(program);
+                return null;
+              });
+        } catch (RuntimeException markFailure) {
+          return new TaskOutcome(AnalysisResource.Status.FAILED, errorMessage(markFailure));
+        }
+      }
+      return new TaskOutcome(terminalStatus, terminalError);
+    } finally {
+      context.onAnalysisFinished(program);
     }
-    if (terminalStatus == AnalysisResource.Status.COMPLETED) {
-      if (monitor.isCancelled()) {
-        return new TaskOutcome(AnalysisResource.Status.CANCELLED, null);
-      }
-      try {
-        context.withProgramTransaction(
-            program,
-            () -> {
-               GhidraProgramUtilities.markProgramAnalyzed(program);
-               return null;
-             });
-      } catch (RuntimeException markFailure) {
-        return new TaskOutcome(AnalysisResource.Status.FAILED, errorMessage(markFailure));
-      }
-    }
-    return new TaskOutcome(terminalStatus, terminalError);
   }
 
   boolean isRunning() {
