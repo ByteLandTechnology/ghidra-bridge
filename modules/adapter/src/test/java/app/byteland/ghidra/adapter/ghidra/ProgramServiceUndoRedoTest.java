@@ -39,88 +39,90 @@ class ProgramServiceUndoRedoTest {
       ScriptWithOpenInitialTransaction script = new ScriptWithOpenInitialTransaction(program);
       assertNotNull(program.getCurrentTransactionInfo());
 
-      BridgeServices services = GhidraServiceFactory.create(script);
-      assertNull(program.getCurrentTransactionInfo());
+      try (BridgeServices services = GhidraServiceFactory.create(script)) {
+        assertNull(program.getCurrentTransactionInfo());
 
-      ProgramHistoryResource initial = services.programService().getHistory();
-      assertFalse(initial.canUndo());
-      assertFalse(initial.canRedo());
-      assertNull(initial.undoName());
-      assertNull(initial.redoName());
-      assertEquals(List.of(), initial.undoList());
-      assertEquals(List.of(), initial.redoList());
+        ProgramHistoryResource initial = services.programService().getHistory();
+        assertFalse(initial.canUndo());
+        assertFalse(initial.canRedo());
+        assertNull(initial.undoName());
+        assertNull(initial.redoName());
+        assertEquals(List.of(), initial.undoList());
+        assertEquals(List.of(), initial.redoList());
 
-      ProgramHistoryConflictException emptyUndo =
-          assertThrows(
-              ProgramHistoryConflictException.class, () -> services.programService().undo());
-      assertEquals("nothing_to_undo", emptyUndo.code());
+        ProgramHistoryConflictException emptyUndo =
+            assertThrows(
+                ProgramHistoryConflictException.class, () -> services.programService().undo());
+        assertEquals("nothing_to_undo", emptyUndo.code());
 
-      ProgramHistoryConflictException emptyRedo =
-          assertThrows(
-              ProgramHistoryConflictException.class, () -> services.programService().redo());
-      assertEquals("nothing_to_redo", emptyRedo.code());
+        ProgramHistoryConflictException emptyRedo =
+            assertThrows(
+                ProgramHistoryConflictException.class, () -> services.programService().redo());
+        assertEquals("nothing_to_redo", emptyRedo.code());
 
-      services
-          .transactionRunner()
-          .run(
-              "comment.create",
-              () -> {
-                services
-                    .commentService()
-                    .setComment("ram:00100000", CommentResource.Type.PRE, "first comment");
-                return null;
-              });
-      assertNull(program.getCurrentTransactionInfo());
+        services
+            .transactionRunner()
+            .run(
+                "comment.create",
+                () -> {
+                  services
+                      .commentService()
+                      .setComment("ram:00100000", CommentResource.Type.PRE, "first comment");
+                  return null;
+                });
+        assertNull(program.getCurrentTransactionInfo());
 
-      ProgramHistoryResource afterComment = services.programService().getHistory();
-      assertTrue(afterComment.canUndo());
-      assertFalse(afterComment.canRedo());
-      assertEquals("comment.create", afterComment.undoName());
-      assertEquals(List.of("comment.create"), afterComment.undoList());
+        ProgramHistoryResource afterComment = services.programService().getHistory();
+        assertTrue(afterComment.canUndo());
+        assertFalse(afterComment.canRedo());
+        assertEquals("comment.create", afterComment.undoName());
+        assertEquals(List.of("comment.create"), afterComment.undoList());
 
-      services
-          .transactionRunner()
-          .run(
-              "batch.execute",
-              () -> {
-                services
-                    .commentService()
-                    .setComment("ram:00100004", CommentResource.Type.EOL, "batch comment");
-                program
-                    .getSymbolTable()
-                    .createLabel(base, "entry_label", SourceType.USER_DEFINED);
-                return null;
-              });
+        services
+            .transactionRunner()
+            .run(
+                "batch.execute",
+                () -> {
+                  services
+                      .commentService()
+                      .setComment("ram:00100004", CommentResource.Type.EOL, "batch comment");
+                  program
+                      .getSymbolTable()
+                      .createLabel(base, "entry_label", SourceType.USER_DEFINED);
+                  return null;
+                });
 
-      ProgramHistoryResource afterBatch = services.programService().getHistory();
-      assertTrue(afterBatch.canUndo());
-      assertEquals("batch.execute", afterBatch.undoName());
-      assertEquals(List.of("batch.execute", "comment.create"), afterBatch.undoList());
+        ProgramHistoryResource afterBatch = services.programService().getHistory();
+        assertTrue(afterBatch.canUndo());
+        assertEquals("batch.execute", afterBatch.undoName());
+        assertEquals(List.of("batch.execute", "comment.create"), afterBatch.undoList());
 
-      ProgramUndoRedoResult undoneBatch = services.programService().undo();
-      assertEquals("undo", undoneBatch.action());
-      assertEquals("batch.execute", undoneBatch.transactionName());
-      assertTrue(undoneBatch.canUndo());
-      assertTrue(undoneBatch.canRedo());
-      assertEquals("comment.create", undoneBatch.undoName());
-      assertEquals("batch.execute", undoneBatch.redoName());
-      assertNull(program.getSymbolTable().getPrimarySymbol(base));
-      assertEquals("first comment", program.getListing().getComment(CommentType.PRE, base));
+        ProgramUndoRedoResult undoneBatch = services.programService().undo();
+        assertEquals("undo", undoneBatch.action());
+        assertEquals("batch.execute", undoneBatch.transactionName());
+        assertTrue(undoneBatch.canUndo());
+        assertTrue(undoneBatch.canRedo());
+        assertEquals("comment.create", undoneBatch.undoName());
+        assertEquals("batch.execute", undoneBatch.redoName());
+        assertNull(program.getSymbolTable().getPrimarySymbol(base));
+        assertEquals("first comment", program.getListing().getComment(CommentType.PRE, base));
 
-      ProgramUndoRedoResult redoneBatch = services.programService().redo();
-      assertEquals("redo", redoneBatch.action());
-      assertEquals("batch.execute", redoneBatch.transactionName());
-      assertTrue(redoneBatch.canUndo());
-      assertFalse(redoneBatch.canRedo());
-      assertEquals("entry_label", program.getSymbolTable().getPrimarySymbol(base).getName());
+        ProgramUndoRedoResult redoneBatch = services.programService().redo();
+        assertEquals("redo", redoneBatch.action());
+        assertEquals("batch.execute", redoneBatch.transactionName());
+        assertTrue(redoneBatch.canUndo());
+        assertFalse(redoneBatch.canRedo());
+        assertEquals("entry_label", program.getSymbolTable().getPrimarySymbol(base).getName());
+      }
 
-      GhidraSession session = new GhidraSession(script);
-      ProgramServiceImpl directService = new ProgramServiceImpl(session);
-      ProgramHistoryConflictException inTx =
-          session.withTransaction(
-              "outer.tx",
-              () -> assertThrows(ProgramHistoryConflictException.class, directService::undo));
-      assertEquals("transaction_in_progress", inTx.code());
+      try (GhidraSession session = new GhidraSession(script)) {
+        ProgramServiceImpl directService = new ProgramServiceImpl(session);
+        ProgramHistoryConflictException inTx =
+            session.withTransaction(
+                "outer.tx",
+                () -> assertThrows(ProgramHistoryConflictException.class, directService::undo));
+        assertEquals("transaction_in_progress", inTx.code());
+      }
     }
   }
 
@@ -158,11 +160,13 @@ class ProgramServiceUndoRedoTest {
                 QuerySnapshotCache.Key.of("symbol", session.modificationNumber(), ""),
                 new String[] {"1"});
         assertEquals(1, session.querySnapshots().entryCount());
+        long epochBeforeUndo = session.cppSymbols().invalidationEpoch();
 
         ProgramUndoRedoResult undone = services.programService().undo();
         assertEquals("comment.create", undone.transactionName());
         assertNull(program.getListing().getComment(CommentType.PRE, base));
         assertEquals(0, session.querySnapshots().entryCount());
+        assertTrue(session.cppSymbols().invalidationEpoch() > epochBeforeUndo);
 
         session
             .querySnapshots()
@@ -170,11 +174,13 @@ class ProgramServiceUndoRedoTest {
                 QuerySnapshotCache.Key.of("symbol", session.modificationNumber(), ""),
                 new String[] {"1"});
         assertEquals(1, session.querySnapshots().entryCount());
+        long epochBeforeRedo = session.cppSymbols().invalidationEpoch();
 
         ProgramUndoRedoResult redone = services.programService().redo();
         assertEquals("comment.create", redone.transactionName());
         assertEquals("dynamic comment", program.getListing().getComment(CommentType.PRE, base));
         assertEquals(0, session.querySnapshots().entryCount());
+        assertTrue(session.cppSymbols().invalidationEpoch() > epochBeforeRedo);
       }
     }
   }
