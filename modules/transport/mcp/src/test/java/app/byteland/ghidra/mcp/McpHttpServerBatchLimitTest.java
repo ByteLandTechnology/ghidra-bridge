@@ -419,7 +419,10 @@ class McpHttpServerBatchLimitTest {
   private record TestMcpServer(McpHttpServer server, AgentDispatcher dispatcher, URI endpoint)
       implements AutoCloseable {
     private static final HttpClient CLIENT =
-        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .proxy(HttpClient.Builder.NO_PROXY)
+            .build();
 
     HttpResponse<byte[]> postRaw(String jsonBody) throws IOException, InterruptedException {
       HttpRequest request =
