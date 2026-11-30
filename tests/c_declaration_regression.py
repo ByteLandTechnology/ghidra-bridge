@@ -9,6 +9,7 @@ import pathlib
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -17,12 +18,233 @@ import urllib.error
 import urllib.request
 
 
-STARTUP_POLL_ATTEMPTS = 120
+STARTUP_POLL_ATTEMPTS = 240
+STARTUP_POLL_TIMEOUT_SECONDS = 120.0
 STARTUP_POLL_INTERVAL_SECONDS = 0.5
 SHUTDOWN_WAIT_SECONDS = 20
 SIGTERM_WAIT_SECONDS = 10
 SIGKILL_WAIT_SECONDS = 5
 LOG_TAIL_LINES = 100
+
+TEXT_VADDR = 0x401000
+TEXT_OFFSET = 0x1000
+DATA_VADDR = 0x402000
+DATA_OFFSET = 0x2000
+DATA_SIZE = 32
+
+# x86-64 machine code fixture:
+# 0x00 _start:        ret
+# 0x01 recv_packet:   push %rbp; mov %rsp, %rbp; xor %eax, %eax; pop %rbp; ret
+# 0x09 log_packet:    xor %eax, %eax; ret
+# 0x0c custom_packet: xor %eax, %eax; ret
+TEXT_BYTES = bytes.fromhex(
+    "c3"
+    "554889e531c05dc3"
+    "31c0c3"
+    "31c0c3"
+)
+
+TEXT_SYMBOL_OFFSETS = (
+    ("_start", 0x00),
+    ("recv_packet", 0x01),
+    ("log_packet", 0x09),
+    ("custom_packet", 0x0C),
+)
+
+
+def align_up(value, alignment):
+    remainder = value % alignment
+    return value if remainder == 0 else value + (alignment - remainder)
+
+
+def build_fixture_elf(binary_path):
+    strtab = bytearray(b"\x00")
+    symtab = bytearray(struct.pack("<IBBHQQ", 0, 0, 0, 0, 0, 0))
+    symbols = {}
+
+    for name, offset in TEXT_SYMBOL_OFFSETS:
+        name_offset = len(strtab)
+        strtab.extend(name.encode("ascii") + b"\x00")
+        address = TEXT_VADDR + offset
+        symbols[name] = f"0x{address:016x}"
+        symtab.extend(struct.pack("<IBBHQQ", name_offset, 0x10, 0, 1, address, 0))
+
+    ring_name_offset = len(strtab)
+    strtab.extend(b"packet_ring\x00")
+    symbols["packet_ring"] = f"0x{DATA_VADDR:016x}"
+    symtab.extend(struct.pack("<IBBHQQ", ring_name_offset, 0x10, 0, 2, DATA_VADDR, DATA_SIZE))
+
+    shstrtab = b"\x00.text\x00.data\x00.symtab\x00.strtab\x00.shstrtab\x00"
+
+    body = bytearray(TEXT_OFFSET)
+    body.extend(TEXT_BYTES)
+    body.extend(b"\x00" * (DATA_OFFSET - len(body)))
+    body.extend(b"\x00" * DATA_SIZE)
+
+    symtab_offset = align_up(len(body), 8)
+    body.extend(b"\x00" * (symtab_offset - len(body)))
+    body.extend(symtab)
+
+    strtab_offset = len(body)
+    body.extend(strtab)
+
+    shstrtab_offset = len(body)
+    body.extend(shstrtab)
+
+    shoff = align_up(len(body), 8)
+    body.extend(b"\x00" * (shoff - len(body)))
+
+    section_headers = b"".join(
+        [
+            struct.pack("<IIQQQQIIQQ", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            struct.pack(
+                "<IIQQQQIIQQ",
+                1,
+                1,
+                0x6,
+                TEXT_VADDR,
+                TEXT_OFFSET,
+                len(TEXT_BYTES),
+                0,
+                0,
+                16,
+                0,
+            ),
+            struct.pack(
+                "<IIQQQQIIQQ",
+                7,
+                1,
+                0x3,
+                DATA_VADDR,
+                DATA_OFFSET,
+                DATA_SIZE,
+                0,
+                0,
+                8,
+                0,
+            ),
+            struct.pack(
+                "<IIQQQQIIQQ",
+                13,
+                2,
+                0,
+                0,
+                symtab_offset,
+                len(symtab),
+                4,
+                1,
+                8,
+                24,
+            ),
+            struct.pack(
+                "<IIQQQQIIQQ",
+                21,
+                3,
+                0,
+                0,
+                strtab_offset,
+                len(strtab),
+                0,
+                0,
+                1,
+                0,
+            ),
+            struct.pack(
+                "<IIQQQQIIQQ",
+                29,
+                3,
+                0,
+                0,
+                shstrtab_offset,
+                len(shstrtab),
+                0,
+                0,
+                1,
+                0,
+            ),
+        ]
+    )
+    body.extend(section_headers)
+
+    ehdr = struct.pack(
+        "<4sBBBBB7xHHIQQQIHHHHHH",
+        b"\x7fELF",
+        2,
+        1,
+        1,
+        0,
+        0,
+        2,
+        62,
+        1,
+        TEXT_VADDR,
+        64,
+        shoff,
+        0,
+        64,
+        56,
+        2,
+        64,
+        6,
+        5,
+    )
+    phdrs = (
+        struct.pack(
+            "<IIQQQQQQ",
+            1,
+            5,
+            TEXT_OFFSET,
+            TEXT_VADDR,
+            TEXT_VADDR,
+            len(TEXT_BYTES),
+            len(TEXT_BYTES),
+            0x1000,
+        )
+        + struct.pack(
+            "<IIQQQQQQ",
+            1,
+            6,
+            DATA_OFFSET,
+            DATA_VADDR,
+            DATA_VADDR,
+            DATA_SIZE,
+            DATA_SIZE,
+            0x1000,
+        )
+    )
+    body[0:64] = ehdr
+    body[64:176] = phdrs
+
+    binary_path.write_bytes(body)
+    return symbols
+
+
+def resolve_headless_launcher(headless):
+    candidate = pathlib.Path(os.path.abspath(str(headless)))
+    if os.name == "nt" and candidate.suffix == "":
+        bat_candidate = candidate.with_suffix(".bat")
+        if bat_candidate.is_file():
+            candidate = bat_candidate
+    if not candidate.is_file():
+        raise FileNotFoundError(f"Ghidra headless launcher not found: {candidate}")
+    return candidate
+
+
+def start_headless_process(command, log):
+    if os.name == "nt":
+        quoted = " ".join('"' + part.replace('"', '""') + '"' for part in command)
+        return subprocess.Popen(
+            f'cmd.exe /d /s /c "{quoted}"',
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+        )
+    return subprocess.Popen(
+        command,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
 
 
 def archive_and_print_headless_log(log_path, report_log, tail_lines=LOG_TAIL_LINES):
@@ -41,8 +263,29 @@ def archive_and_print_headless_log(log_path, report_log, tail_lines=LOG_TAIL_LIN
     print(tail if tail else "<headless.log is empty>", file=sys.stderr, flush=True)
 
 
+def _force_kill_process_tree(process):
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    elif shutil.which("pkill"):
+        subprocess.run(
+            ["pkill", "-KILL", "-P", str(process.pid)],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    try:
+        process.kill()
+    except OSError:
+        pass
+
+
 def terminate_headless_process(process, ready, shutdown_fn):
-    used_sigkill = False
+    used_force_kill = False
     try:
         if ready:
             try:
@@ -57,71 +300,43 @@ def terminate_headless_process(process, ready, shutdown_fn):
         elif process.poll() is not None:
             return False
 
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        if os.name == "nt":
+            ctrl_break = getattr(signal, "CTRL_BREAK_EVENT", None)
+            if ctrl_break is not None:
+                try:
+                    process.send_signal(ctrl_break)
+                except OSError:
+                    pass
+        else:
+            if shutil.which("pkill"):
+                subprocess.run(
+                    ["pkill", "-TERM", "-P", str(process.pid)],
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            try:
+                process.terminate()
+            except OSError:
+                pass
 
         try:
             process.wait(timeout=SIGTERM_WAIT_SECONDS)
         except subprocess.TimeoutExpired:
-            used_sigkill = True
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            used_force_kill = True
+            _force_kill_process_tree(process)
             process.wait(timeout=SIGKILL_WAIT_SECONDS)
-        return used_sigkill
+        return used_force_kill
     finally:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
-
-
-FIXTURE = """
-.section .text
-.global _start
-_start:
- ret
-.global recv_packet
-recv_packet:
- push %rbp
- mov %rsp, %rbp
- xor %eax, %eax
- pop %rbp
- ret
-.global log_packet
-log_packet:
- xor %eax, %eax
- ret
-.global custom_packet
-custom_packet:
- xor %eax, %eax
- ret
-
-.section .data
-.global packet_ring
-packet_ring:
- .zero 32
-"""
+        if process.poll() is None:
+            _force_kill_process_tree(process)
 
 
 def run_test(headless, root):
     project = root / "project"
     project.mkdir()
-    source = root / "fixture.s"
-    source.write_text(FIXTURE)
     binary = root / "fixture"
-    subprocess.run(
-        ["gcc", "-nostdlib", "-no-pie", "-Wl,-e,_start", "-o", str(binary), str(source)],
-        check=True,
-    )
-    symbols = {}
-    for line in subprocess.check_output(["nm", str(binary)], text=True).splitlines():
-        parts = line.split()
-        if len(parts) == 3:
-            symbols[parts[2]] = "0x" + parts[0]
+    symbols = build_fixture_elf(binary)
 
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -129,9 +344,9 @@ def run_test(headless, root):
     url = f"http://127.0.0.1:{port}/mcp"
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
 
-    def call(message):
+    def call(message, timeout=30):
         request = urllib.request.Request(url, json.dumps(message).encode(), headers, method="POST")
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read().decode()
         if not body:
             return {}
@@ -151,24 +366,31 @@ def run_test(headless, root):
             raise AssertionError(f"Unexpected result for {name} ({arguments}): {result}")
         return result.get("structuredContent", {})
 
-    repo_root = pathlib.Path(__file__).resolve().parents[1]
+    repo_root = pathlib.Path(os.path.abspath(str(pathlib.Path(__file__).resolve().parents[1])))
     scripts = repo_root / "build" / "ghidra-script"
     report_log = (
         repo_root / "build" / "reports" / "headless-regression" / "c-declaration-headless.log"
     )
     report_log.unlink(missing_ok=True)
     command = [
-        str(headless), str(project), "test", "-import", str(binary), "-noanalysis",
-        "-scriptPath", str(scripts), "-postScript", "GhidraMcp.java",
-        "host=127.0.0.1", f"port={port}",
+        str(headless),
+        str(project),
+        "test",
+        "-import",
+        str(binary),
+        "-noanalysis",
+        "-scriptPath",
+        str(scripts),
+        "-postScript",
+        "GhidraMcp.java",
+        "host=127.0.0.1",
+        f"port={port}",
     ]
     log_path = root / "headless.log"
     primary_error = None
-    used_sigkill = False
-    with log_path.open("w", encoding="utf-8") as log:
-        process = subprocess.Popen(
-            command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
-        )
+    used_force_kill = False
+    with log_path.open("w", encoding="utf-8", errors="replace") as log:
+        process = start_headless_process(command, log)
         ready = False
         try:
             initialize = {
@@ -181,11 +403,14 @@ def run_test(headless, root):
                     "clientInfo": {"name": "c-declaration-test", "version": "1"},
                 },
             }
+            deadline = time.monotonic() + STARTUP_POLL_TIMEOUT_SECONDS
             for _ in range(STARTUP_POLL_ATTEMPTS):
+                if time.monotonic() >= deadline:
+                    break
                 if process.poll() is not None:
                     raise RuntimeError(f"Ghidra stopped with exit code {process.returncode}")
                 try:
-                    if call(initialize).get("result"):
+                    if call(initialize, timeout=5).get("result"):
                         ready = True
                         break
                 except (OSError, TimeoutError, urllib.error.URLError):
@@ -652,7 +877,7 @@ def run_test(headless, root):
             raise
         finally:
             try:
-                used_sigkill = terminate_headless_process(
+                used_force_kill = terminate_headless_process(
                     process,
                     ready,
                     lambda: tool(99, "ghidra_bridge", {"operation": "shutdown"}),
@@ -665,10 +890,10 @@ def run_test(headless, root):
             log.flush()
             if primary_error is not None:
                 archive_and_print_headless_log(log_path, report_log)
-            elif used_sigkill:
+            elif used_force_kill:
                 archive_and_print_headless_log(log_path, report_log)
                 raise RuntimeError(
-                    "Ghidra ignored SIGTERM during shutdown and required SIGKILL"
+                    "Ghidra ignored graceful termination during shutdown and required force kill"
                 )
 
 
@@ -676,10 +901,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("headless", type=pathlib.Path, help="path to analyzeHeadless")
     args = parser.parse_args()
-    if shutil.which("gcc") is None or shutil.which("nm") is None:
-        parser.error("gcc and nm are required")
+    headless = resolve_headless_launcher(args.headless)
     with tempfile.TemporaryDirectory(prefix="ghidra-c-decl-test-") as directory:
-        run_test(args.headless.resolve(), pathlib.Path(directory))
+        run_test(headless, pathlib.Path(os.path.abspath(directory)))
 
 
 if __name__ == "__main__":

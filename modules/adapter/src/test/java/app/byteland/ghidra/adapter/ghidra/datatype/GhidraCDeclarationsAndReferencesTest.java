@@ -202,6 +202,19 @@ class GhidraCDeclarationsAndReferencesTest {
       assertEquals("declarations", syntaxError.target());
       assertFalse(syntaxError.getMessage().contains("<html>"));
       assertNull(dtm.getDataType("/proto/Broken"));
+
+      DataTypeMutationValidationException oversizedStruct =
+          assertThrows(
+              DataTypeMutationValidationException.class,
+              () ->
+                  CDeclarationParser.parseAndStore(
+                      dtm,
+                      "struct Huge { char buf[1048577]; };",
+                      "/proto",
+                      ConflictMode.REPLACE));
+      assertEquals(400, oversizedStruct.status());
+      assertEquals("declarations", oversizedStruct.target());
+      assertNull(dtm.getDataType("/proto/Huge"));
     }
   }
 }

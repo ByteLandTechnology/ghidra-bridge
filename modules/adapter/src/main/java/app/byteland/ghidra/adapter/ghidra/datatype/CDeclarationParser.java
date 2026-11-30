@@ -10,12 +10,14 @@ import ghidra.app.util.cparser.C.CParser;
 import ghidra.app.util.cparser.C.ParseException;
 import ghidra.app.util.cparser.C.TokenMgrError;
 import ghidra.program.model.data.CategoryPath;
+import ghidra.program.model.data.Composite;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypeConflictHandler;
 import ghidra.program.model.data.DataTypeManager;
 import ghidra.program.model.data.FunctionDefinition;
 import ghidra.program.model.data.SourceArchive;
 import ghidra.program.model.data.StandAloneDataTypeManager;
+import ghidra.program.model.data.Structure;
 import ghidra.util.exception.DuplicateNameException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -88,6 +90,7 @@ final class CDeclarationParser {
         throw new DataTypeMutationValidationException(
             DECLARATIONS_TARGET, "declarations did not define any C data types");
       }
+      validateCompositeBounds(scratch);
 
       relocateScratchTypes(scratch, targetCategory);
       clearScratchSourceArchives(scratch);
@@ -127,6 +130,39 @@ final class CDeclarationParser {
       case KEEP -> DataTypeConflictHandler.KEEP_HANDLER;
       case RENAME -> DataTypeConflictHandler.DEFAULT_HANDLER;
     };
+  }
+
+  private static void validateCompositeBounds(StandAloneDataTypeManager scratch) {
+    SourceArchive localArchive = scratch.getLocalSourceArchive();
+    Iterator<DataType> iterator = scratch.getAllDataTypes();
+    while (iterator.hasNext()) {
+      DataType candidate = iterator.next();
+      SourceArchive archive = candidate.getSourceArchive();
+      if (archive != null
+          && localArchive != null
+          && !localArchive.getSourceArchiveID().equals(archive.getSourceArchiveID())) {
+        continue;
+      }
+      if (candidate instanceof Structure structure
+          && !structure.isZeroLength()
+          && structure.getLength() > DataTypeService.MAX_STRUCT_SIZE) {
+        throw new DataTypeMutationValidationException(
+            DECLARATIONS_TARGET,
+            "struct size must not exceed "
+                + DataTypeService.MAX_STRUCT_SIZE
+                + ": "
+                + structure.getName());
+      }
+      if (candidate instanceof Composite composite
+          && composite.getNumDefinedComponents() > DataTypeService.MAX_DEFINED_COMPONENTS) {
+        throw new DataTypeMutationValidationException(
+            DECLARATIONS_TARGET,
+            "composite has more than "
+                + DataTypeService.MAX_DEFINED_COMPONENTS
+                + " defined fields: "
+                + composite.getName());
+      }
+    }
   }
 
   private static List<DataType> collectDeclaredTypes(

@@ -7,6 +7,12 @@ import java.util.List;
  * Manages data types, structures, and category hierarchies.
  */
 public interface DataTypeService {
+  /** Maximum byte size for a structure definition. */
+  int MAX_STRUCT_SIZE = 1_048_576;
+
+  /** Maximum number of defined components in a composite data type. */
+  int MAX_DEFINED_COMPONENTS = 1_000;
+
   /** Maximum UTF-8 byte length accepted for C declarations. */
   int MAX_DECLARATIONS_BYTES = 65_536;
 
@@ -51,7 +57,7 @@ public interface DataTypeService {
 
   /**
    * Creates a data type in the program data manager.
-   * The operation replaces a function definition at the same path.
+   * The operation replaces a function definition or typedef at the same path.
    *
    * @param categoryPath destination category folder
    * @param kind data type classification kind
@@ -60,13 +66,38 @@ public interface DataTypeService {
    * @param size initial struct length or enum byte width. A value of 0 or less selects the default
    * @param signature optional function signature definition
    */
+  default void createDataType(
+      String categoryPath,
+      DataTypeResource.Kind kind,
+      String name,
+      DataTypeReference baseType,
+      int size,
+      FunctionSignature signature) {
+    createDataType(categoryPath, kind, name, baseType, size, signature, null, null);
+  }
+
+  /**
+   * Creates a data type in the program data manager with optional initial members.
+   * The operation replaces a function definition or typedef at the same path.
+   *
+   * @param categoryPath destination category folder
+   * @param kind data type classification kind
+   * @param name name of the new data type
+   * @param baseType referenced base type
+   * @param size initial struct length or enum byte width. A value of 0 or less selects the default
+   * @param signature optional function signature definition
+   * @param fields optional initial composite fields for struct or union
+   * @param values optional initial values for enum
+   */
   void createDataType(
       String categoryPath,
       DataTypeResource.Kind kind,
       String name,
       DataTypeReference baseType,
       int size,
-      FunctionSignature signature);
+      FunctionSignature signature,
+      List<DataTypePatch.CompositeField> fields,
+      List<DataTypePatch.EnumValue> values);
 
   /**
    * Updates a data type definition that exists.
