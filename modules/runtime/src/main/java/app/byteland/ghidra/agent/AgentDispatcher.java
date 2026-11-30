@@ -39,6 +39,35 @@ public final class AgentDispatcher implements AutoCloseable {
   }
 
   /**
+   * Checked lifecycle operation that runs under the exclusive dispatcher write lock.
+   *
+   * @param <T> operation result type
+   */
+  @FunctionalInterface
+  public interface ExclusiveOperation<T> {
+    /**
+     * Runs the exclusive operation.
+     *
+     * @return operation result
+     * @throws Exception if the operation fails
+     */
+    T execute() throws Exception;
+  }
+
+  /**
+   * Runs a lifecycle operation under the fair write lock while the dispatcher is open.
+   *
+   * @param operation exclusive operation to run
+   * @param <T> operation result type
+   * @return operation result
+   * @throws Exception if the operation fails
+   */
+  public <T> T runExclusive(ExclusiveOperation<T> operation) throws Exception {
+    Objects.requireNonNull(operation, "operation");
+    return dispatchBarrier.run(() -> dispatchBarrier.runWrite(operation::execute));
+  }
+
+  /**
    * Dispatches one API method call under the shared-read or exclusive-write lock.
    *
    * @param method dotted API method name
@@ -66,13 +95,11 @@ public final class AgentDispatcher implements AutoCloseable {
   public void runExclusive(Runnable action) {
     Objects.requireNonNull(action, "action");
     try {
-      dispatchBarrier.run(
-          () ->
-              dispatchBarrier.runWrite(
-                  () -> {
-                    action.run();
-                    return null;
-                  }));
+      runExclusive(
+          () -> {
+            action.run();
+            return null;
+          });
     } catch (RuntimeException error) {
       throw error;
     } catch (Exception error) {
