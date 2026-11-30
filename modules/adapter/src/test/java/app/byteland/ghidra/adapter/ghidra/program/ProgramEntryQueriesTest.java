@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import app.byteland.ghidra.adapter.ghidra.GhidraSession;
 import app.byteland.ghidra.adapter.ghidra.GhidraTestSupport;
 import app.byteland.ghidra.adapter.ghidra.GhidraTestSupport.ProgramHolder;
 import app.byteland.ghidra.adapter.ghidra.function.FunctionServiceImpl;
@@ -110,114 +111,115 @@ class ProgramEntryQueriesTest {
                 SourceType.USER_DEFINED);
           });
 
-      ProgramServiceImpl programService =
-          new ProgramServiceImpl(GhidraTestSupport.sessionFor(holder.program()));
-      FunctionServiceImpl functionService =
-          new FunctionServiceImpl(GhidraTestSupport.sessionFor(holder.program()));
+      try (GhidraSession session = GhidraTestSupport.sessionFor(holder.program())) {
+        ProgramServiceImpl programService = new ProgramServiceImpl(session);
+        FunctionServiceImpl functionService = new FunctionServiceImpl(session);
 
-      List<ImportResource> pagedImports = new ArrayList<>();
-      String importCursor = null;
-      while (true) {
-        Page<ImportResource> page =
-            programService.listImports(
-                new ImportQuery(null, null, false, null, null, 1, importCursor));
-        pagedImports.addAll(page.items());
-        importCursor = page.nextCursor();
-        if (importCursor == null) break;
-      }
-      assertEquals(3, pagedImports.size());
-
-      ImportResource puts = pagedImports.get(0);
-      assertEquals("puts", puts.name());
-      assertEquals("libc.so.6", puts.library());
-      assertTrue(puts.isFunction());
-      assertNotNull(puts.signature());
-      assertEquals(List.of("ram:00010020", "ram:00010030"), puts.thunkAddresses());
-
-      ImportResource sleep = pagedImports.get(1);
-      assertEquals("Sleep", sleep.name());
-      assertEquals("KERNEL32.DLL", sleep.library());
-      assertEquals("Ordinal_42", sleep.originalName());
-      assertEquals(42, sleep.ordinal());
-      assertTrue(sleep.isFunction());
-
-      ImportResource dataImport = pagedImports.get(2);
-      assertEquals("global_errno", dataImport.name());
-      assertEquals("libdata.so", dataImport.library());
-      assertFalse(dataImport.isFunction());
-      assertNull(dataImport.signature());
-
-      Page<ImportResource> filteredImports =
-          programService.listImports(
-              new ImportQuery(null, "kernel32", false, "^sl.*p$", null, 10, null));
-      assertEquals(List.of("Sleep"), filteredImports.items().stream().map(ImportResource::name).toList());
-
-      assertThrows(
-          IllegalArgumentException.class,
-          () ->
+        List<ImportResource> pagedImports = new ArrayList<>();
+        String importCursor = null;
+        while (true) {
+          Page<ImportResource> page =
               programService.listImports(
-                  new ImportQuery(null, null, false, null, null, 10, "bad-cursor")));
+                  new ImportQuery(null, null, false, null, null, 1, importCursor));
+          pagedImports.addAll(page.items());
+          importCursor = page.nextCursor();
+          if (importCursor == null) break;
+        }
+        assertEquals(3, pagedImports.size());
 
-      Page<ExportResource> exportsPage1 =
-          programService.listExports(new ExportQuery(null, null, false, null, null, 2, null));
-      assertEquals(
-          List.of("ExportedInit", "ExportedInitAlias"),
-          exportsPage1.items().stream().map(ExportResource::name).toList());
-      assertEquals(7, exportsPage1.items().get(0).ordinal());
-      assertEquals(7, exportsPage1.items().get(1).ordinal());
-      assertTrue(exportsPage1.items().get(0).isFunction());
-      assertNotNull(exportsPage1.nextCursor());
+        ImportResource puts = pagedImports.get(0);
+        assertEquals("puts", puts.name());
+        assertEquals("libc.so.6", puts.library());
+        assertTrue(puts.isFunction());
+        assertNotNull(puts.signature());
+        assertEquals(List.of("ram:00010020", "ram:00010030"), puts.thunkAddresses());
 
-      Page<ExportResource> exportsPage2 =
-          programService.listExports(
-              new ExportQuery(null, null, false, null, null, 2, exportsPage1.nextCursor()));
-      assertEquals(
-          List.of("ApiTable"), exportsPage2.items().stream().map(ExportResource::name).toList());
-      assertEquals("api", exportsPage2.items().get(0).namespace());
-      assertFalse(exportsPage2.items().get(0).isFunction());
-      assertNull(exportsPage2.nextCursor());
+        ImportResource sleep = pagedImports.get(1);
+        assertEquals("Sleep", sleep.name());
+        assertEquals("KERNEL32.DLL", sleep.library());
+        assertEquals("Ordinal_42", sleep.originalName());
+        assertEquals(42, sleep.ordinal());
+        assertTrue(sleep.isFunction());
 
-      Page<ExportResource> entryPoints =
-          programService.listEntryPoints(new ExportQuery(null, null, false, null, null, 10, null));
-      assertEquals(
-          List.of("ExportedInit", "ApiTable"),
-          entryPoints.items().stream().map(ExportResource::name).toList());
+        ImportResource dataImport = pagedImports.get(2);
+        assertEquals("global_errno", dataImport.name());
+        assertEquals("libdata.so", dataImport.library());
+        assertFalse(dataImport.isFunction());
+        assertNull(dataImport.signature());
 
-      Page<FunctionResource> extFnPage1 =
-          functionService.listFunctions(
-              new FunctionQuery(
-                  AddressScanOptions.of(null, null, 1000),
-                  1,
-                  null,
-                  null,
-                  null,
-                  null,
-                  true,
-                  null,
-                  Set.of()));
-      assertEquals(1, extFnPage1.items().size());
-      assertEquals("puts", extFnPage1.items().getFirst().name());
-      assertNotNull(extFnPage1.nextCursor());
+        Page<ImportResource> filteredImports =
+            programService.listImports(
+                new ImportQuery(null, "kernel32", false, "^sl.*p$", null, 10, null));
+        assertEquals(
+            List.of("Sleep"), filteredImports.items().stream().map(ImportResource::name).toList());
 
-      Page<FunctionResource> extFnPage2 =
-          functionService.listFunctions(
-              new FunctionQuery(
-                  AddressScanOptions.of(null, null, 1000),
-                  5,
-                  extFnPage1.nextCursor(),
-                  null,
-                  null,
-                  null,
-                  true,
-                  null,
-                  Set.of()));
-      assertEquals(
-          List.of("Sleep"), extFnPage2.items().stream().map(FunctionResource::name).toList());
-      assertNull(extFnPage2.nextCursor());
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                programService.listImports(
+                    new ImportQuery(null, null, false, null, null, 10, "bad-cursor")));
 
-      FunctionResource resolvedPuts = functionService.getFunction(puts.address(), Set.of());
-      assertEquals("puts", resolvedPuts.name());
-      assertTrue(resolvedPuts.external());
+        Page<ExportResource> exportsPage1 =
+            programService.listExports(new ExportQuery(null, null, false, null, null, 2, null));
+        assertEquals(
+            List.of("ExportedInit", "ExportedInitAlias"),
+            exportsPage1.items().stream().map(ExportResource::name).toList());
+        assertEquals(7, exportsPage1.items().get(0).ordinal());
+        assertEquals(7, exportsPage1.items().get(1).ordinal());
+        assertTrue(exportsPage1.items().get(0).isFunction());
+        assertNotNull(exportsPage1.nextCursor());
+
+        Page<ExportResource> exportsPage2 =
+            programService.listExports(
+                new ExportQuery(null, null, false, null, null, 2, exportsPage1.nextCursor()));
+        assertEquals(
+            List.of("ApiTable"), exportsPage2.items().stream().map(ExportResource::name).toList());
+        assertEquals("api", exportsPage2.items().get(0).namespace());
+        assertFalse(exportsPage2.items().get(0).isFunction());
+        assertNull(exportsPage2.nextCursor());
+
+        Page<ExportResource> entryPoints =
+            programService.listEntryPoints(new ExportQuery(null, null, false, null, null, 10, null));
+        assertEquals(
+            List.of("ExportedInit", "ApiTable"),
+            entryPoints.items().stream().map(ExportResource::name).toList());
+
+        Page<FunctionResource> extFnPage1 =
+            functionService.listFunctions(
+                new FunctionQuery(
+                    AddressScanOptions.of(null, null, 1000),
+                    1,
+                    null,
+                    null,
+                    null,
+                    null,
+                    true,
+                    null,
+                    Set.of()));
+        assertEquals(1, extFnPage1.items().size());
+        assertEquals("puts", extFnPage1.items().getFirst().name());
+        assertNotNull(extFnPage1.nextCursor());
+
+        Page<FunctionResource> extFnPage2 =
+            functionService.listFunctions(
+                new FunctionQuery(
+                    AddressScanOptions.of(null, null, 1000),
+                    5,
+                    extFnPage1.nextCursor(),
+                    null,
+                    null,
+                    null,
+                    true,
+                    null,
+                    Set.of()));
+        assertEquals(
+            List.of("Sleep"), extFnPage2.items().stream().map(FunctionResource::name).toList());
+        assertNull(extFnPage2.nextCursor());
+
+        FunctionResource resolvedPuts = functionService.getFunction(puts.address(), Set.of());
+        assertEquals("puts", resolvedPuts.name());
+        assertTrue(resolvedPuts.external());
+      }
     }
   }
 
@@ -264,45 +266,45 @@ class ProgramEntryQueriesTest {
 
       java.util.concurrent.atomic.AtomicReference<ghidra.program.model.listing.Program> active =
           new java.util.concurrent.atomic.AtomicReference<>(null);
-      app.byteland.ghidra.adapter.ghidra.GhidraSession session =
-          new app.byteland.ghidra.adapter.ghidra.GhidraSession(active::get);
-      ProgramServiceImpl programService = new ProgramServiceImpl(session);
+      try (GhidraSession session = new GhidraSession(active::get)) {
+        ProgramServiceImpl programService = new ProgramServiceImpl(session);
 
-      active.set(alphaHolder.program());
-      assertEquals(
-          List.of("alpha_import"),
-          programService
-              .listImports(new ImportQuery(null, null, false, null, null, 10, null))
-              .items()
-              .stream()
-              .map(ImportResource::name)
-              .toList());
-      assertEquals(
-          List.of("alpha_export"),
-          programService
-              .listExports(new ExportQuery(null, null, false, null, null, 10, null))
-              .items()
-              .stream()
-              .map(ExportResource::name)
-              .toList());
+        active.set(alphaHolder.program());
+        assertEquals(
+            List.of("alpha_import"),
+            programService
+                .listImports(new ImportQuery(null, null, false, null, null, 10, null))
+                .items()
+                .stream()
+                .map(ImportResource::name)
+                .toList());
+        assertEquals(
+            List.of("alpha_export"),
+            programService
+                .listExports(new ExportQuery(null, null, false, null, null, 10, null))
+                .items()
+                .stream()
+                .map(ExportResource::name)
+                .toList());
 
-      active.set(betaHolder.program());
-      assertEquals(
-          List.of("beta_import"),
-          programService
-              .listImports(new ImportQuery(null, null, false, null, null, 10, null))
-              .items()
-              .stream()
-              .map(ImportResource::name)
-              .toList());
-      assertEquals(
-          List.of("beta_export"),
-          programService
-              .listExports(new ExportQuery(null, null, false, null, null, 10, null))
-              .items()
-              .stream()
-              .map(ExportResource::name)
-              .toList());
+        active.set(betaHolder.program());
+        assertEquals(
+            List.of("beta_import"),
+            programService
+                .listImports(new ImportQuery(null, null, false, null, null, 10, null))
+                .items()
+                .stream()
+                .map(ImportResource::name)
+                .toList());
+        assertEquals(
+            List.of("beta_export"),
+            programService
+                .listExports(new ExportQuery(null, null, false, null, null, 10, null))
+                .items()
+                .stream()
+                .map(ExportResource::name)
+                .toList());
+      }
     }
   }
 }

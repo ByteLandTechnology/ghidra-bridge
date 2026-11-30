@@ -1,7 +1,7 @@
 package app.byteland.ghidra.adapter.ghidra.program;
 
 import app.byteland.ghidra.adapter.ghidra.AddressUtil;
-import app.byteland.ghidra.adapter.ghidra.CppSymbolNames;
+import app.byteland.ghidra.adapter.ghidra.CppSymbolIndex;
 import app.byteland.ghidra.adapter.ghidra.GhidraSession;
 import app.byteland.ghidra.adapter.ghidra.scan.CompositeCursor;
 import app.byteland.ghidra.service.Page;
@@ -72,7 +72,8 @@ final class ProgramEntryQueries {
           encodeImportCursor(canonicalAddress, library, name),
           new ImportCandidate(extAddress, canonicalAddress, library, name, symbol, location));
     }
-    return selector.finish(candidate -> describeImport(program, candidate));
+    CppSymbolIndex cppSymbols = context.cppSymbols();
+    return selector.finish(candidate -> describeImport(program, cppSymbols, candidate));
   }
 
   Page<ExportResource> listExports(ExportQuery query) {
@@ -90,6 +91,7 @@ final class ProgramEntryQueries {
         ProgramTextMatcher.compile(query.name(), query.regex(), query.nameRegex(), "name");
     ExportCursor cursor = parseExportCursor(query.cursor());
 
+    CppSymbolIndex cppSymbols = context.cppSymbols();
     SymbolTable symbolTable = program.getSymbolTable();
     AddressIterator addresses = symbolTable.getExternalEntryPointIterator();
     List<ExportResource> items = new ArrayList<>();
@@ -113,7 +115,7 @@ final class ProgramEntryQueries {
           nextCursor = CompositeCursor.key(last.address(), last.name());
           break outer;
         }
-        items.add(describeExport(program, candidate));
+        items.add(describeExport(program, cppSymbols, candidate));
       }
     }
     return Page.of(items, limit, nextCursor);
@@ -161,7 +163,8 @@ final class ProgramEntryQueries {
     return entries;
   }
 
-  private static ExportResource describeExport(Program program, EntryCandidate candidate) {
+  private static ExportResource describeExport(
+      Program program, CppSymbolIndex cppSymbols, EntryCandidate candidate) {
     Function function = candidate.function();
     FunctionSummary functionSummary =
         function == null
@@ -171,7 +174,7 @@ final class ProgramEntryQueries {
     return new ExportResource(
         candidate.canonicalAddress(),
         candidate.name(),
-        CppSymbolNames.demangled(program, candidate.name(), candidate.address()),
+        cppSymbols.demangled(program, candidate.name(), candidate.address()),
         candidate.namespace(),
         candidate.isFunction(),
         functionSummary,
@@ -217,7 +220,8 @@ final class ProgramEntryQueries {
     return nameMatcher == null || nameMatcher.matches(entry.name());
   }
 
-  private static ImportResource describeImport(Program program, ImportCandidate candidate) {
+  private static ImportResource describeImport(
+      Program program, CppSymbolIndex cppSymbols, ImportCandidate candidate) {
     ExternalLocation location = candidate.location();
     Symbol symbol = candidate.symbol();
     Function extFunction = resolveExternalFunction(symbol, location);
@@ -226,9 +230,9 @@ final class ProgramEntryQueries {
             || (location != null && location.isFunction())
             || symbol.getSymbolType() == SymbolType.FUNCTION;
     String originalName = location == null ? null : blankToNull(location.getOriginalImportedName());
-    String demangled = CppSymbolNames.demangled(program, candidate.name(), candidate.address());
+    String demangled = cppSymbols.demangled(program, candidate.name(), candidate.address());
     if (demangled == null && originalName != null) {
-      demangled = CppSymbolNames.demangled(program, originalName, candidate.address());
+      demangled = cppSymbols.demangled(program, originalName, candidate.address());
     }
     Integer ordinal = parseOrdinal(originalName != null ? originalName : candidate.name());
     String signature = extFunction == null ? null : String.valueOf(extFunction.getSignature());
