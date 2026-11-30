@@ -79,47 +79,77 @@ if [[ ! -f "$gjf_jar" ]]; then
   mv "$downloaded_jar" "$gjf_jar"
 fi
 
+native_path() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -m "$1"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
 # Verify the SHA-256 checksum before execution.
 verify_sha256 "$gjf_jar" "$gjf_sha256" || fail "cached ${gjf_jar_name} failed SHA-256 check"
 
 command -v java >/dev/null 2>&1 || fail "java is required"
-command -v python3 >/dev/null 2>&1 || fail "python3 is required"
+python_cmd=""
+for candidate_python in python3 python; do
+  if [[ "${RUNNER_OS:-}" == "Windows" && "$candidate_python" == "python3" ]]; then
+    continue
+  fi
+  if command -v "$candidate_python" >/dev/null 2>&1 &&
+    "$candidate_python" -c "import sys" >/dev/null 2>&1; then
+    python_cmd="$candidate_python"
+    break
+  fi
+done
+[[ -n "$python_cmd" ]] || fail "python3 or python is required"
 command -v ruff >/dev/null 2>&1 || fail "ruff is required"
 
-java_files=()
+java_list_file="${temporary_directory}/java_files.txt"
+: >"$java_list_file"
+java_count=0
 while IFS= read -r -d '' candidate; do
   if [[ -f "$candidate" ]]; then
-    java_files+=("$candidate")
+    printf '%s\n' "$candidate" >>"$java_list_file"
+    java_count=$((java_count + 1))
   fi
 done < <(git ls-files -z '*.java')
 
-if [[ "${#java_files[@]}" -gt 0 ]]; then
+if [[ "$java_count" -gt 0 ]]; then
+  gjf_jar_arg="$(native_path "$gjf_jar")"
+  java_list_arg="$(native_path "$java_list_file")"
+
   if [[ "$fix_mode" == "true" ]]; then
-    java -jar "$gjf_jar" --replace "${java_files[@]}"
+    java -jar "$gjf_jar_arg" --replace "@${java_list_arg}"
   fi
 
   if ! unformatted_java="$(
-    java -jar "$gjf_jar" --dry-run --set-exit-if-changed "${java_files[@]}"
+    java -jar "$gjf_jar_arg" --dry-run --set-exit-if-changed "@${java_list_arg}"
   )"; then
     fail "Java files need formatting (run bash .github/scripts/verify-formatting.sh --fix)" \
       "$unformatted_java"
   fi
 
   overlong_java="$(
-    python3 - "${java_files[@]}" <<'PY'
+    "$python_cmd" - "$java_list_arg" <<'PY'
 import pathlib
 import sys
 
 limit = 100
 violations = []
-for raw_path in sys.argv[1:]:
-    path = pathlib.Path(raw_path)
-    with path.open("r", encoding="utf-8") as handle:
-        for number, line in enumerate(handle, start=1):
-            content = line.rstrip("\r\n")
-            width = len(content)
-            if width > limit:
-                violations.append(f"  {raw_path}:{number} ({width} > {limit})")
+list_path = pathlib.Path(sys.argv[1])
+with list_path.open("r", encoding="utf-8") as list_handle:
+    for entry in list_handle:
+        raw_path = entry.rstrip("\r\n")
+        if not raw_path:
+            continue
+        path = pathlib.Path(raw_path)
+        with path.open("r", encoding="utf-8") as handle:
+            for number, line in enumerate(handle, start=1):
+                content = line.rstrip("\r\n")
+                width = len(content)
+                if width > limit:
+                    violations.append(f"  {raw_path}:{number} ({width} > {limit})")
 if violations:
     print("\n".join(violations))
 PY
