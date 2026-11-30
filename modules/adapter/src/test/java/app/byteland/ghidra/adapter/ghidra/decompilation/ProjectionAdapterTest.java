@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import app.byteland.ghidra.adapter.ghidra.CppSymbolIndexConfig;
 import app.byteland.ghidra.adapter.ghidra.GhidraSession;
+import app.byteland.ghidra.adapter.ghidra.GhidraTestSupport;
 import app.byteland.ghidra.adapter.ghidra.QuerySnapshotCache;
 import app.byteland.ghidra.adapter.ghidra.address.AddressServiceImpl;
 import app.byteland.ghidra.adapter.ghidra.datatype.DataTypeServiceImpl;
@@ -71,6 +73,7 @@ import ghidra.program.model.symbol.SymbolTable;
 import ghidra.program.model.symbol.SymbolType;
 import ghidra.util.task.TaskMonitor;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
@@ -214,7 +217,7 @@ class ProjectionAdapterTest {
   }
 
   @Test
-  void symbolAdapterSkipsDemanglingAndEvaluatesFiltersBeforeProjection() {
+  void symbolAdapterSkipsDemanglingAndEvaluatesFiltersBeforeProjection() throws Exception {
     Namespace appNs =
         proxy(
             Namespace.class,
@@ -275,6 +278,64 @@ class ProjectionAdapterTest {
     assertEquals("10", page.items().getFirst().id());
     assertNull(page.items().getFirst().namespace());
     assertNull(page.items().getFirst().demangledName());
+
+    try (GhidraTestSupport.ProgramHolder holder =
+        GhidraTestSupport.createX64Program("proj_symbol_snapshot")) {
+      holder.inTransaction(
+          realProgram -> {
+            Address base =
+                realProgram.getAddressFactory().getDefaultAddressSpace().getAddress(0x100000L);
+            realProgram
+                .getMemory()
+                .createInitializedBlock(
+                    ".text", base, 0x100, (byte) 0x90, TaskMonitor.DUMMY, false);
+            Namespace realAppNs =
+                realProgram
+                    .getSymbolTable()
+                    .createNameSpace(null, "app", SourceType.USER_DEFINED);
+            Namespace realOtherNs =
+                realProgram
+                    .getSymbolTable()
+                    .createNameSpace(null, "other", SourceType.USER_DEFINED);
+            realProgram
+                .getSymbolTable()
+                .createLabel(base, "_ZN3app3runEv", realAppNs, SourceType.USER_DEFINED);
+            realProgram
+                .getSymbolTable()
+                .createLabel(
+                    base.add(0x10), "_ZN5other4skipEv", realOtherNs, SourceType.USER_DEFINED);
+          });
+      try (GhidraSession indexedSession =
+          new GhidraSession(
+              GhidraTestSupport.scriptFor(holder.program()),
+              CppSymbolIndexConfig.defaults(),
+              (p, n, a) -> List.of())) {
+        indexedSession.startCppSymbolPrewarm();
+        assertTrue(indexedSession.cppSymbols().awaitPrewarm(Duration.ofSeconds(10)));
+        SymbolServiceImpl indexedService = new SymbolServiceImpl(indexedSession);
+        Page<SymbolResource> indexedPage =
+            indexedService.listSymbols(
+                new SymbolService.SymbolQuery(
+                    new AddressScanOptions(null, null, 1_000),
+                    null,
+                    null,
+                    null,
+                    "app",
+                    null,
+                    true,
+                    10,
+                    null,
+                    Set.of("address", "id")),
+                Set.of("address", "id"));
+        assertEquals(1, indexedPage.items().size());
+        assertEquals("ram:00100000", indexedPage.items().getFirst().address());
+        assertNull(indexedPage.items().getFirst().name());
+        assertNull(indexedPage.items().getFirst().namespace());
+        assertNull(indexedPage.items().getFirst().demangledName());
+        assertEquals(0L, indexedSession.cppSymbols().hits());
+        assertEquals(0L, indexedSession.cppSymbols().misses());
+      }
+    }
   }
 
   @Test
@@ -732,7 +793,12 @@ class ProjectionAdapterTest {
               case "getCategoryPath" -> categoryPath;
               case "getLength" -> 4096;
               case "isZeroLength" -> false;
-              case "getNumComponents", "getComponents", "getComponent", "getDescription" ->
+              case "getNumComponents",
+                      "getNumDefinedComponents",
+                      "getComponents",
+                      "getDefinedComponents",
+                      "getComponent",
+                      "getDescription" ->
                   throw new AssertionError(
                       m.getName() + " must not be called when fields/description are omitted");
               default -> defaultValue(m.getReturnType());
