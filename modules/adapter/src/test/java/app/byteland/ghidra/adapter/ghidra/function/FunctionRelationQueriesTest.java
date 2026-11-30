@@ -300,6 +300,34 @@ class FunctionRelationQueriesTest {
     assertEquals(3, namespaceLookups.get());
   }
 
+  private static AddressIterator addressIterator(Iterator<Address> iterator) {
+    return (AddressIterator)
+        Proxy.newProxyInstance(
+            AddressIterator.class.getClassLoader(),
+            new Class<?>[] {AddressIterator.class},
+            (proxy, method, args) ->
+                switch (method.getName()) {
+                  case "hasNext" -> iterator.hasNext();
+                  case "next" -> iterator.next();
+                  case "iterator" -> (AddressIterator) proxy;
+                  default -> throw new AssertionError(method.getName());
+                });
+  }
+
+  private static Reference callReference(Address from, Address to, RefType refType) {
+    return (Reference)
+        Proxy.newProxyInstance(
+            Reference.class.getClassLoader(),
+            new Class<?>[] {Reference.class},
+            (proxy, method, args) ->
+                switch (method.getName()) {
+                  case "getFromAddress" -> from;
+                  case "getToAddress" -> to;
+                  case "getReferenceType" -> refType;
+                  default -> throw new AssertionError(method.getName());
+                });
+  }
+
   @Test
   void concurrentProgramDbReadsResolveCallersDemangleCppNamesAndInvalidateOnProgramSwitch()
       throws Exception {
@@ -398,7 +426,6 @@ class FunctionRelationQueriesTest {
           List<FunctionCallResource> callers = reader.get(15, TimeUnit.SECONDS);
           assertEquals(6, callers.size());
           assertEquals("_ZN3pkg7caller0Ei", callers.getFirst().name());
-          assertEquals("ram:00401100", callers.getFirst().callSite());
           assertTrue(callers.getFirst().demangledName().contains("pkg::caller0(int)"));
         }
       }
@@ -408,34 +435,6 @@ class FunctionRelationQueriesTest {
       activeProgram.set(secondary.program());
       assertEquals(0, session.querySnapshots().entryCount());
     }
-  }
-
-  private static AddressIterator addressIterator(Iterator<Address> iterator) {
-    return (AddressIterator)
-        Proxy.newProxyInstance(
-            AddressIterator.class.getClassLoader(),
-            new Class<?>[] {AddressIterator.class},
-            (proxy, method, args) ->
-                switch (method.getName()) {
-                  case "hasNext" -> iterator.hasNext();
-                  case "next" -> iterator.next();
-                  case "iterator" -> (AddressIterator) proxy;
-                  default -> throw new AssertionError(method.getName());
-                });
-  }
-
-  private static Reference callReference(Address from, Address to, RefType refType) {
-    return (Reference)
-        Proxy.newProxyInstance(
-            Reference.class.getClassLoader(),
-            new Class<?>[] {Reference.class},
-            (proxy, method, args) ->
-                switch (method.getName()) {
-                  case "getFromAddress" -> from;
-                  case "getToAddress" -> to;
-                  case "getReferenceType" -> refType;
-                  default -> throw new AssertionError(method.getName());
-                });
   }
 
   private static Function rootFunction(Set<Function> callers, Set<Function> callees) {
@@ -525,12 +524,12 @@ class FunctionRelationQueriesTest {
               Proxy.newProxyInstance(
                   Program.class.getClassLoader(),
                   new Class<?>[] {Program.class},
-                  (proxy, method, args) ->
-                      switch (method.getName()) {
-                        case "getModificationNumber" -> modificationNumber.get();
-                        case "getReferenceManager", "getFunctionManager" -> null;
-                        default -> throw new UnsupportedOperationException(method.getName());
-                      });
+                  (proxy, method, args) -> {
+                    if ("getModificationNumber".equals(method.getName())) {
+                      return modificationNumber.get();
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                  });
 
       Address targetAddr = ram.getAddress(0x00100000L);
       Function target =

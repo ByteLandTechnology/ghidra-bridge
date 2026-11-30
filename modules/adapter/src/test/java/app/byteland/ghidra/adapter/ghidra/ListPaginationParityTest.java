@@ -461,12 +461,6 @@ class ListPaginationParityTest {
             callees, FunctionCallResource.Direction.CALLEES, false, limit, cursor);
       }
 
-      @Override
-      public FunctionCallGraphResource getCallGraph(
-          FunctionCallGraphResource.FunctionCallGraphQuery query) {
-        throw new UnsupportedOperationException();
-      }
-
       private Page<FunctionCallResource> baselineRelations(
           Set<Function> fns,
           FunctionCallResource.Direction dir,
@@ -579,6 +573,12 @@ class ListPaginationParityTest {
       @Override
       public void patchLocalVariable(
           String rawAddress, String currentName, String newName, DataTypeReference dataType) {
+        throw new UnsupportedOperationException();
+      }
+
+      @Override
+      public FunctionCallGraphResource getCallGraph(
+          FunctionCallGraphResource.FunctionCallGraphQuery query) {
         throw new UnsupportedOperationException();
       }
     };

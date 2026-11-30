@@ -335,7 +335,8 @@ class ScanListFilterTest {
                 int limit =
                     switch (method) {
                       case "listCodeUnits", "listInstructions", "listDataUnits" -> (Integer) args[1];
-                      case "getFlowOverrides", "listBasicBlocks" -> (Integer) args[3];
+                      case "getFlowOverrides" -> (Integer) args[3];
+                      case "listBasicBlocks" -> (Integer) args[3];
                       default -> 100;
                     };
                 return emptyScannedPage(scan, limit);

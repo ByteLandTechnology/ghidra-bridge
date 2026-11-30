@@ -8,9 +8,8 @@ import app.byteland.ghidra.adapter.ghidra.scan.CompositeCursor;
 import app.byteland.ghidra.service.Page;
 import app.byteland.ghidra.service.function.FunctionCallResource;
 import ghidra.program.model.address.Address;
-import ghidra.program.model.address.AddressFormatException;
 import ghidra.program.model.address.AddressIterator;
-import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionManager;
 import ghidra.program.model.listing.Program;
@@ -20,8 +19,10 @@ import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.Reference;
 import ghidra.program.model.symbol.ReferenceIterator;
 import ghidra.program.model.symbol.ReferenceManager;
+import ghidra.program.model.symbol.Symbol;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -68,8 +69,7 @@ final class FunctionRelationQueries {
     Function function = resolver.resolveFunction(rawAddress);
     boolean hasCursor = cursor != null && !cursor.isBlank();
     if (!hasCursor || context == null || !context.canCacheSnapshots()) {
-      return selectRelationsBounded(
-          collectPeers(function, callers, Long.MAX_VALUE), callers, limit, cursor);
+      return selectRelationsBounded(function, callers, limit, cursor);
     }
 
     Program snapshotProgram = context.currentProgramOrNull();
@@ -97,7 +97,7 @@ final class FunctionRelationQueries {
       sortedKeys = keys.toArray(String[]::new);
       Arrays.sort(sortedKeys);
       if (!context.canCacheSnapshots()) {
-        return selectRelationsBounded(collected, callers, limit, cursor);
+        return selectRelationsBounded(function, callers, limit, cursor);
       }
       if (context.currentProgramOrNull() == snapshotProgram
           && context.modificationNumber() == modNumber) {
@@ -106,18 +106,18 @@ final class FunctionRelationQueries {
     }
     FunctionCallResource.Direction direction =
         callers ? FunctionCallResource.Direction.CALLERS : FunctionCallResource.Direction.CALLEES;
-    Map<String, Function> resolvedByEntry = new HashMap<>();
     Map<Function, PeerMetadata> metadataByFunction = new HashMap<>();
     return QuerySnapshotCache.slice(
         sortedKeys,
         limit,
         cursor,
-        candidateKey -> resolveCandidate(candidateKey, resolvedByEntry),
-        (candidate, ignoredKey) -> describeCandidate(candidate, direction, metadataByFunction));
+        candidateKey -> resolveCandidateOrNull(snapshotProgram, candidateKey),
+        candidate -> describeCandidate(candidate, direction, metadataByFunction));
   }
 
-  private static Page<FunctionCallResource> selectRelationsBounded(
-      CollectedPeers collected, boolean callers, int limit, String cursor) {
+  private Page<FunctionCallResource> selectRelationsBounded(
+      Function function, boolean callers, int limit, String cursor) {
+    CollectedPeers collected = collectPeers(function, callers, Long.MAX_VALUE);
     Page.Selector<CandidateCall> selector = Page.selector(limit, cursor);
     for (PeerCalls peer : collected.peers()) {
       if (peer.callSites().isEmpty()) {
@@ -138,6 +138,44 @@ final class FunctionRelationQueries {
         candidate -> describeCandidate(candidate, direction, metadataByFunction));
   }
 
+  private CandidateCall resolveCandidateOrNull(Program snapshotProgram, String candidateKey) {
+    String entry;
+    String callSite;
+    if (candidateKey.indexOf('\0') >= 0) {
+      CompositeCursor parts = CompositeCursor.parse(candidateKey, FUNCTION_CALL_RESOURCE);
+      entry = parts.address();
+      callSite = parts.secondary();
+    } else {
+      entry = candidateKey;
+      callSite = null;
+    }
+    Function resolved = resolveFunctionOrNull(snapshotProgram, entry);
+    return resolved == null ? null : new CandidateCall(entry, resolved, callSite);
+  }
+
+  private Function resolveFunctionOrNull(Program program, String canonicalEntry) {
+    try {
+      return resolver.resolveFunction(canonicalEntry);
+    } catch (NoSuchElementException ignored) {
+      if (program == null || Proxy.isProxyClass(program.getClass())) {
+        return null;
+      }
+      try {
+        Address address = AddressUtil.parseAddress(program, canonicalEntry);
+        if (address.isExternalAddress()) {
+          Symbol symbol = program.getSymbolTable().getPrimarySymbol(address);
+          if (symbol != null) {
+            ExternalLocation location = program.getExternalManager().getExternalLocation(symbol);
+            return location == null ? null : location.getFunction();
+          }
+        }
+      } catch (IllegalArgumentException ignoredParse) {
+        return null;
+      }
+      return null;
+    }
+  }
+
   private static FunctionCallResource describeCandidate(
       CandidateCall candidate,
       FunctionCallResource.Direction direction,
@@ -151,43 +189,6 @@ final class FunctionRelationQueries {
         direction,
         metadata.namespace(),
         metadata.demangled());
-  }
-
-  private CandidateCall resolveCandidate(
-      String candidateKey, Map<String, Function> resolvedByEntry) {
-    int separator = candidateKey.indexOf('\0');
-    String canonicalEntry = separator < 0 ? candidateKey : candidateKey.substring(0, separator);
-    String callSite = separator < 0 ? null : candidateKey.substring(separator + 1);
-    Function function;
-    if (resolvedByEntry.containsKey(canonicalEntry)) {
-      function = resolvedByEntry.get(canonicalEntry);
-    } else {
-      function = resolveOrNull(canonicalEntry);
-      resolvedByEntry.put(canonicalEntry, function);
-    }
-    return function == null ? null : new CandidateCall(canonicalEntry, function, callSite);
-  }
-
-  private Function resolveOrNull(String canonicalEntry) {
-    try {
-      return resolver.resolveFunction(canonicalEntry);
-    } catch (NoSuchElementException | IllegalArgumentException ignored) {
-      if (context != null && canonicalEntry.startsWith("EXTERNAL:")) {
-        Program program = context.currentProgramOrNull();
-        FunctionManager fnManager = program == null ? null : program.getFunctionManager();
-        if (fnManager != null) {
-          try {
-            Address extAddress =
-                AddressSpace.EXTERNAL_SPACE.getAddress(
-                    canonicalEntry.substring("EXTERNAL:".length()));
-            return fnManager.getFunctionAt(extAddress);
-          } catch (AddressFormatException ignoredFormat) {
-            return null;
-          }
-        }
-      }
-      return null;
-    }
   }
 
   CollectedPeers collectPeers(Function function, boolean callers, long deadlineNanos) {
@@ -230,8 +231,8 @@ final class FunctionRelationQueries {
       Function function, Map<String, PeerAccumulator> peersByEntry, long deadlineNanos) {
     Program program = function.getProgram();
     if (program == null) return false;
-    ReferenceManager refManager = program.getReferenceManager();
-    FunctionManager fnManager = program.getFunctionManager();
+    ReferenceManager refManager = referenceManagerOrNull(program);
+    FunctionManager fnManager = functionManagerOrNull(program);
     if (refManager == null || fnManager == null) return false;
     ReferenceIterator refs = refManager.getReferencesTo(function.getEntryPoint());
     if (refs == null) return false;
@@ -262,11 +263,13 @@ final class FunctionRelationQueries {
   private static boolean collectCalleeSites(
       Function function, Map<String, PeerAccumulator> peersByEntry, long deadlineNanos) {
     Program program = function.getProgram();
-    if (program == null || function.getBody() == null) return false;
-    ReferenceManager refManager = program.getReferenceManager();
-    FunctionManager fnManager = program.getFunctionManager();
+    if (program == null) return false;
+    AddressSetView body = bodyOrNull(function);
+    if (body == null) return false;
+    ReferenceManager refManager = referenceManagerOrNull(program);
+    FunctionManager fnManager = functionManagerOrNull(program);
     if (refManager == null || fnManager == null) return false;
-    AddressIterator sources = refManager.getReferenceSourceIterator(function.getBody(), true);
+    AddressIterator sources = refManager.getReferenceSourceIterator(body, true);
     if (sources == null) return false;
     while (sources.hasNext()) {
       if (isExpired(deadlineNanos)) return true;
@@ -293,6 +296,30 @@ final class FunctionRelationQueries {
       }
     }
     return false;
+  }
+
+  private static ReferenceManager referenceManagerOrNull(Program program) {
+    try {
+      return program.getReferenceManager();
+    } catch (UnsupportedOperationException ignored) {
+      return null;
+    }
+  }
+
+  private static FunctionManager functionManagerOrNull(Program program) {
+    try {
+      return program.getFunctionManager();
+    } catch (UnsupportedOperationException ignored) {
+      return null;
+    }
+  }
+
+  private static AddressSetView bodyOrNull(Function function) {
+    try {
+      return function.getBody();
+    } catch (UnsupportedOperationException ignored) {
+      return null;
+    }
   }
 
   private static Function resolveTargetFunction(FunctionManager fnManager, Reference reference) {

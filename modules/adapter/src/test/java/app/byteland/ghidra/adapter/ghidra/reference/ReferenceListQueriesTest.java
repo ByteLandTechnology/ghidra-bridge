@@ -564,7 +564,6 @@ class ReferenceListQueriesTest {
                       switch (method.getName()) {
                         case "getModificationNumber" -> modificationNumber.get();
                         case "getReferenceManager" -> refManager;
-                        case "getFunctionManager" -> null;
                         case "getAddressFactory" -> addressFactory;
                         case "parseAddress" -> new Address[0];
                         case "startTransaction" -> 1;

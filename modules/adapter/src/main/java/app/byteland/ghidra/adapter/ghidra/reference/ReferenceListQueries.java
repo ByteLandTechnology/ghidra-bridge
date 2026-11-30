@@ -80,8 +80,8 @@ final class ReferenceListQueries {
         && primaryAnchor != null) {
       return listSingleAnchor(
           primaryAnchor,
-          normalizedDirection,
           incoming,
+          normalizedDirection,
           fromFilter,
           toFilter,
           type,
@@ -94,8 +94,8 @@ final class ReferenceListQueries {
 
   private Page<ReferenceResource> listSingleAnchor(
       Address anchor,
-      String normalizedDirection,
       boolean incoming,
+      String normalizedDirection,
       Address fromFilter,
       Address toFilter,
       String type,
@@ -106,7 +106,15 @@ final class ReferenceListQueries {
     boolean hasCursor = cursor != null && !cursor.isBlank();
     if (!hasCursor || !context.canCacheSnapshots()) {
       return selectReferencesBounded(
-          startedNanos, anchor, canonicalAnchor, incoming, fromFilter, toFilter, type, limit, cursor);
+          anchor,
+          canonicalAnchor,
+          incoming,
+          fromFilter,
+          toFilter,
+          type,
+          limit,
+          cursor,
+          startedNanos);
     }
 
     Program snapshotProgram = context.currentProgramOrNull();
@@ -122,16 +130,15 @@ final class ReferenceListQueries {
             modNumber,
             normalizedDirection,
             canonicalAnchor,
+            normalizedType,
             canonicalFrom,
-            canonicalTo,
-            normalizedType);
+            canonicalTo);
     String[] sortedKeys = snapshots.get(cacheKey);
-    Boolean scannedAny = null;
+    boolean visitedOnMiss = false;
     if (sortedKeys == null) {
       List<String> keys = new ArrayList<>();
-      boolean visitedAny = false;
       for (Reference reference : context.references(anchor, incoming)) {
-        visitedAny = true;
+        visitedOnMiss = true;
         if (!ReferenceQuerySupport.matchesType(type, reference)
             || !matchesEndpoint(fromFilter, reference.getFromAddress())
             || !matchesEndpoint(toFilter, reference.getToAddress())) {
@@ -139,12 +146,10 @@ final class ReferenceListQueries {
         }
         keys.add(ReferenceDescriptions.referenceKey(reference, anchor, canonicalAnchor).encoded());
       }
-      scannedAny = visitedAny;
       sortedKeys = keys.toArray(String[]::new);
       Arrays.sort(sortedKeys);
       if (!context.canCacheSnapshots()) {
         return selectReferencesBounded(
-            startedNanos,
             anchor,
             canonicalAnchor,
             incoming,
@@ -152,7 +157,8 @@ final class ReferenceListQueries {
             toFilter,
             type,
             limit,
-            cursor);
+            cursor,
+            startedNanos);
       }
       if (context.currentProgramOrNull() == snapshotProgram
           && context.modificationNumber() == modNumber) {
@@ -163,7 +169,7 @@ final class ReferenceListQueries {
     FunctionManager[] functionManagerHolder = new FunctionManager[1];
     AddressResource.FunctionSummary[] anchorFunctionHolder =
         new AddressResource.FunctionSummary[1];
-    boolean[] summariesInitialized = new boolean[1];
+    boolean[] initialized = new boolean[1];
     Page<ReferenceResource> selected =
         QuerySnapshotCache.slice(
             sortedKeys,
@@ -171,11 +177,11 @@ final class ReferenceListQueries {
             cursor,
             encodedKey -> resolveReference(anchor, incoming, encodedKey),
             reference -> {
-              if (!summariesInitialized[0]) {
-                functionManagerHolder[0] = context.currentProgram().getFunctionManager();
+              if (!initialized[0]) {
+                initialized[0] = true;
+                functionManagerHolder[0] = functionManagerOrNull();
                 anchorFunctionHolder[0] =
                     ReferenceDescriptions.functionSummary(functionManagerHolder[0], anchor);
-                summariesInitialized[0] = true;
               }
               return ReferenceDescriptions.describe(
                   reference,
@@ -185,14 +191,13 @@ final class ReferenceListQueries {
                   anchorFunctionHolder[0]);
             });
     boolean visitedAny =
-        scannedAny != null
-            ? scannedAny
-            : sortedKeys.length > 0 || context.references(anchor, incoming).iterator().hasNext();
-    return wrapSingleAnchorScan(startedNanos, canonicalAnchor, visitedAny, selected);
+        sortedKeys.length > 0
+            || visitedOnMiss
+            || context.references(anchor, incoming).iterator().hasNext();
+    return singleAnchorScannedPage(selected, canonicalAnchor, visitedAny, startedNanos);
   }
 
   private Page<ReferenceResource> selectReferencesBounded(
-      long startedNanos,
       Address anchor,
       String canonicalAnchor,
       boolean incoming,
@@ -200,7 +205,8 @@ final class ReferenceListQueries {
       Address toFilter,
       String type,
       int limit,
-      String cursor) {
+      String cursor,
+      long startedNanos) {
     Page.Selector<Reference> selector = Page.selector(limit, cursor);
     boolean visitedAny = false;
     for (Reference reference : context.references(anchor, incoming)) {
@@ -215,7 +221,7 @@ final class ReferenceListQueries {
       selector.offer(encoded, reference);
     }
     FunctionManager functionManager =
-        selector.retainedCount() == 0 ? null : context.currentProgram().getFunctionManager();
+        selector.retainedCount() == 0 ? null : functionManagerOrNull();
     AddressResource.FunctionSummary anchorFunction =
         ReferenceDescriptions.functionSummary(functionManager, anchor);
     Page<ReferenceResource> selected =
@@ -223,14 +229,14 @@ final class ReferenceListQueries {
             reference ->
                 ReferenceDescriptions.describe(
                     reference, functionManager, anchor, canonicalAnchor, anchorFunction));
-    return wrapSingleAnchorScan(startedNanos, canonicalAnchor, visitedAny, selected);
+    return singleAnchorScannedPage(selected, canonicalAnchor, visitedAny, startedNanos);
   }
 
-  private static Page<ReferenceResource> wrapSingleAnchorScan(
-      long startedNanos,
+  private static Page<ReferenceResource> singleAnchorScannedPage(
+      Page<ReferenceResource> selected,
       String canonicalAnchor,
       boolean visitedAny,
-      Page<ReferenceResource> selected) {
+      long startedNanos) {
     long elapsedMs = Math.max(0L, (System.nanoTime() - startedNanos) / NANOS_PER_MILLISECOND);
     boolean complete = selected.nextCursor() == null;
     String scannedBound = visitedAny ? canonicalAnchor : null;
@@ -278,7 +284,7 @@ final class ReferenceListQueries {
     BoundedAddressScan<ReferenceResource> scan =
         BoundedAddressScan.start(limit, options.timeoutMs(), requestedStart, requestedEnd);
     ReferenceManager refManager = context.currentProgram().getReferenceManager();
-    FunctionManager functionManager = context.currentProgram().getFunctionManager();
+    FunctionManager functionManager = functionManagerOrNull();
     AddressIterator addresses =
         incoming
             ? refManager.getReferenceDestinationIterator(iterationSet, true)
@@ -337,6 +343,18 @@ final class ReferenceListQueries {
       if (scan.stopped()) break;
     }
     return scan.finish();
+  }
+
+  private FunctionManager functionManagerOrNull() {
+    Program program = context.currentProgramOrNull();
+    if (program == null) {
+      return null;
+    }
+    try {
+      return program.getFunctionManager();
+    } catch (UnsupportedOperationException ignored) {
+      return null;
+    }
   }
 
   private AddressSet resolveTargetAddresses(FlowOverrideScope scope, AddressScanOptions options) {
@@ -424,6 +442,7 @@ final class ReferenceListQueries {
       return null;
     }
   }
+
   private Address parseAddress(String rawAddress) {
     return context.parseAddress(rawAddress);
   }
