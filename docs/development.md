@@ -126,6 +126,7 @@ bash .github/scripts/verify-repository-hygiene.sh
 bash .github/scripts/verify-formatting.sh
 ./gradlew --no-daemon clean verify
 python3 tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
+python3 tests/list_scopes_and_relations_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
 python3 tests/release_archive_reproducibility.py
 ```
 
@@ -136,6 +137,7 @@ bash .github/scripts/verify-repository-hygiene.sh
 bash .github/scripts/verify-formatting.sh
 .\gradlew.bat --no-daemon clean verify
 python tests/function_mutation_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
+python tests/list_scopes_and_relations_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
 ```
 
 To check module import boundaries without a Ghidra installation, run:
@@ -154,7 +156,7 @@ The verification tasks check:
 - **MCP Documentation**: `verifyMcpDocumentation` checks `docs/mcp-tools.json`, the nine guides, and MCP Javadocs.
 - **Script Validation**: `compileGeneratedScripts` verifies that generated scripts compile.
 - **Distribution**: `verifyDistribution` verifies the contents of `build/ghidra-script/`.
-- **Headless Regression**: `function_mutation_regression.py` verifies function mutations in headless Ghidra.
+- **Headless Regression**: `function_mutation_regression.py` and `list_scopes_and_relations_regression.py` verify function mutations, scoped list queries, and relation fields in headless Ghidra.
 
 ### Test Timeouts, Debugging, and Failure Reports
 

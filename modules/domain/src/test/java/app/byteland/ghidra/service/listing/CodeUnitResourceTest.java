@@ -15,14 +15,24 @@ import org.junit.jupiter.api.Test;
 class CodeUnitResourceTest {
 
   @Test
-  void recordDeclaresEightComponentsWithoutValueOrRepresentation() {
+  void recordDeclaresTenComponentsIncludingValueAndRepresentation() {
     List<String> names =
         Arrays.stream(CodeUnitResource.class.getRecordComponents())
             .map(RecordComponent::getName)
             .toList();
 
     assertEquals(
-        List.of("address", "kind", "length", "bytes", "text", "mnemonic", "operands", "dataType"),
+        List.of(
+            "address",
+            "kind",
+            "length",
+            "bytes",
+            "text",
+            "mnemonic",
+            "operands",
+            "dataType",
+            "value",
+            "representation"),
         names);
   }
 
@@ -51,17 +61,28 @@ class CodeUnitResourceTest {
     assertEquals("MOV", resource.mnemonic());
     assertEquals(List.of("EAX", "0x1"), resource.operands());
     assertNull(resource.dataType());
+    assertNull(resource.value());
+    assertNull(resource.representation());
     assertThrows(UnsupportedOperationException.class, () -> resource.operands().add("ECX"));
   }
 
   @Test
-  void dataResourceKeepsDataTypeAndNullInstructionFields() {
+  void dataResourceKeepsDataTypeValueRepresentationAndNullInstructionFields() {
     DataTypeReference dataType = DataTypeReference.named("/dword");
     ByteSequence bytes = new ByteSequence(ByteSequence.Encoding.HEX, "2a000000", 4);
 
     CodeUnitResource resource =
         new CodeUnitResource(
-            "ram:00402000", CodeUnitResource.Kind.DATA, 4, bytes, "dd 2Ah", null, null, dataType);
+            "ram:00402000",
+            CodeUnitResource.Kind.DATA,
+            4,
+            bytes,
+            "dd 2Ah",
+            null,
+            null,
+            dataType,
+            "42",
+            "2Ah");
 
     assertEquals("ram:00402000", resource.address());
     assertEquals(CodeUnitResource.Kind.DATA, resource.kind());
@@ -71,5 +92,7 @@ class CodeUnitResourceTest {
     assertNull(resource.mnemonic());
     assertNull(resource.operands());
     assertEquals(dataType, resource.dataType());
+    assertEquals("42", resource.value());
+    assertEquals("2Ah", resource.representation());
   }
 }

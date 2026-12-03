@@ -151,21 +151,23 @@ Test runs write failure reports to:
 
 ### Headless Regression Tests
 
-Run the headless function-mutation regression test on Linux or macOS after `buildGhidraScript`, `verify`, or `clean verify`. This script builds its own x86-64 ELF binary without `gcc` or `nm`:
+Run the headless regression tests on Linux or macOS after `buildGhidraScript`, `verify`, or `clean verify`. Each script builds its own x86-64 ELF binary without `gcc` or `nm`:
 
 ```bash
 python3 tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
+python3 tests/list_scopes_and_relations_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
 ```
 
 On Windows in PowerShell:
 
 ```powershell
 python tests/function_mutation_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
+python tests/list_scopes_and_relations_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
 ```
 
 ### Exact Local CI Sequence
 
-Run these seven commands in order to match the `lint` and `verify-matrix` jobs in `.github/workflows/ci.yml`. CI runs `./gradlew --no-daemon verify` (`./gradlew.bat --no-daemon verify` on Windows) on a new checkout, and local runs use `clean verify` as documented in `CONTRIBUTING.md`:
+Run these eight commands in order to match the `lint` and `verify-matrix` jobs in `.github/workflows/ci.yml`. CI runs `./gradlew --no-daemon verify` (`./gradlew.bat --no-daemon verify` on Windows) on a new checkout, and local runs use `clean verify` as documented in `CONTRIBUTING.md`:
 
 On Linux and macOS:
 
@@ -176,6 +178,7 @@ bash .github/scripts/verify-repository-hygiene.sh
 bash .github/scripts/verify-formatting.sh
 ./gradlew --no-daemon clean verify
 python3 tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
+python3 tests/list_scopes_and_relations_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
 python3 tests/release_archive_reproducibility.py
 ```
 
@@ -186,6 +189,7 @@ bash .github/scripts/verify-repository-hygiene.sh
 bash .github/scripts/verify-formatting.sh
 .\gradlew.bat --no-daemon clean verify
 python tests/function_mutation_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
+python tests/list_scopes_and_relations_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
 ```
 
 On Windows in Git Bash:
@@ -195,6 +199,7 @@ bash .github/scripts/verify-repository-hygiene.sh
 bash .github/scripts/verify-formatting.sh
 ./gradlew.bat --no-daemon clean verify
 python tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless.bat"
+python tests/list_scopes_and_relations_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless.bat"
 ```
 
 ### Release Archives and Provenance
