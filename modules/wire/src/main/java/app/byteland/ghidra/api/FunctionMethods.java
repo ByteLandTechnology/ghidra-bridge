@@ -229,7 +229,8 @@ final class FunctionMethods implements ApiMethodProvider {
                       integer(request, "callees_depth", FunctionCallGraphResource.DEFAULT_DEPTH),
                       integer(request, "max_nodes", FunctionCallGraphResource.DEFAULT_MAX_NODES),
                       integer(request, "max_edges", FunctionCallGraphResource.DEFAULT_MAX_EDGES),
-                      integer(request, "timeout_ms", AddressScanOptions.DEFAULT_TIMEOUT_MS),
+                      BatchMethod.clampTimeoutMs(
+                          integer(request, "timeout_ms", AddressScanOptions.DEFAULT_TIMEOUT_MS)),
                       expansion));
         });
   }

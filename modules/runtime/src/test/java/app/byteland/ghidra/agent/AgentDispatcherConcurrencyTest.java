@@ -1211,7 +1211,7 @@ class AgentDispatcherConcurrencyTest {
 
         @Override
         public Page<InstructionResource> listInstructions(
-            AddressScanOptions scan, int limit, String cursor) {
+            FlowOverrideScope scope, AddressScanOptions scan, int limit, String cursor) {
           observe("instruction.list", false);
           return Page.scanned(List.of(insn), limit, null, completedScan());
         }

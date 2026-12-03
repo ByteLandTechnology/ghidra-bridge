@@ -1060,7 +1060,11 @@
                               "maxItems": !!int "2147483647"
                               "minItems": !!int "0"
                               "type": "array"
+                            "representation":
+                              "type": "string"
                             "text":
+                              "type": "string"
+                            "value":
                               "type": "string"
                           "required":
                           - "address"
@@ -8543,7 +8547,9 @@
                           - "length"
                           - "mnemonic"
                           - "operands"
+                          - "representation"
                           - "text"
+                          - "value"
                           "type": "string"
                         "maxItems": !!int "256"
                         "minItems": !!int "1"
@@ -9526,7 +9532,54 @@
                 "properties":
                   "filter":
                     "additionalProperties": !!bool "false"
-                    "properties": {}
+                    "properties":
+                      "selector":
+                        "discriminator":
+                          "propertyName": "kind"
+                        "oneOf":
+                        - "additionalProperties": !!bool "false"
+                          "properties":
+                            "address":
+                              "minLength": !!int "1"
+                              "type": "string"
+                            "kind":
+                              "enum":
+                              - "address"
+                              "type": "string"
+                          "required":
+                          - "kind"
+                          - "address"
+                          "type": "object"
+                        - "additionalProperties": !!bool "false"
+                          "properties":
+                            "entry":
+                              "minLength": !!int "1"
+                              "type": "string"
+                            "kind":
+                              "enum":
+                              - "function"
+                              "type": "string"
+                          "required":
+                          - "kind"
+                          - "entry"
+                          "type": "object"
+                        - "additionalProperties": !!bool "false"
+                          "properties":
+                            "end":
+                              "minLength": !!int "1"
+                              "type": "string"
+                            "kind":
+                              "enum":
+                              - "range"
+                              "type": "string"
+                            "start":
+                              "minLength": !!int "1"
+                              "type": "string"
+                          "required":
+                          - "kind"
+                          - "start"
+                          - "end"
+                          "type": "object"
                     "type": "object"
                   "page":
                     "additionalProperties": !!bool "false"
@@ -14975,7 +15028,9 @@
                                       - "length"
                                       - "mnemonic"
                                       - "operands"
+                                      - "representation"
                                       - "text"
+                                      - "value"
                                       "type": "string"
                                     "maxItems": !!int "256"
                                     "minItems": !!int "1"
@@ -15409,7 +15464,54 @@
                             "properties":
                               "filter":
                                 "additionalProperties": !!bool "false"
-                                "properties": {}
+                                "properties":
+                                  "selector":
+                                    "discriminator":
+                                      "propertyName": "kind"
+                                    "oneOf":
+                                    - "additionalProperties": !!bool "false"
+                                      "properties":
+                                        "address":
+                                          "minLength": !!int "1"
+                                          "type": "string"
+                                        "kind":
+                                          "enum":
+                                          - "address"
+                                          "type": "string"
+                                      "required":
+                                      - "kind"
+                                      - "address"
+                                      "type": "object"
+                                    - "additionalProperties": !!bool "false"
+                                      "properties":
+                                        "entry":
+                                          "minLength": !!int "1"
+                                          "type": "string"
+                                        "kind":
+                                          "enum":
+                                          - "function"
+                                          "type": "string"
+                                      "required":
+                                      - "kind"
+                                      - "entry"
+                                      "type": "object"
+                                    - "additionalProperties": !!bool "false"
+                                      "properties":
+                                        "end":
+                                          "minLength": !!int "1"
+                                          "type": "string"
+                                        "kind":
+                                          "enum":
+                                          - "range"
+                                          "type": "string"
+                                        "start":
+                                          "minLength": !!int "1"
+                                          "type": "string"
+                                      "required":
+                                      - "kind"
+                                      - "start"
+                                      - "end"
+                                      "type": "object"
                                 "type": "object"
                               "page":
                                 "additionalProperties": !!bool "false"
@@ -19920,7 +20022,9 @@
                             - "length"
                             - "mnemonic"
                             - "operands"
+                            - "representation"
                             - "text"
+                            - "value"
                             "type": "string"
                           "maxItems": !!int "256"
                           "minItems": !!int "1"
@@ -20354,7 +20458,54 @@
                   "properties":
                     "filter":
                       "additionalProperties": !!bool "false"
-                      "properties": {}
+                      "properties":
+                        "selector":
+                          "discriminator":
+                            "propertyName": "kind"
+                          "oneOf":
+                          - "additionalProperties": !!bool "false"
+                            "properties":
+                              "address":
+                                "minLength": !!int "1"
+                                "type": "string"
+                              "kind":
+                                "enum":
+                                - "address"
+                                "type": "string"
+                            "required":
+                            - "kind"
+                            - "address"
+                            "type": "object"
+                          - "additionalProperties": !!bool "false"
+                            "properties":
+                              "entry":
+                                "minLength": !!int "1"
+                                "type": "string"
+                              "kind":
+                                "enum":
+                                - "function"
+                                "type": "string"
+                            "required":
+                            - "kind"
+                            - "entry"
+                            "type": "object"
+                          - "additionalProperties": !!bool "false"
+                            "properties":
+                              "end":
+                                "minLength": !!int "1"
+                                "type": "string"
+                              "kind":
+                                "enum":
+                                - "range"
+                                "type": "string"
+                              "start":
+                                "minLength": !!int "1"
+                                "type": "string"
+                            "required":
+                            - "kind"
+                            - "start"
+                            - "end"
+                            "type": "object"
                       "type": "object"
                     "page":
                       "additionalProperties": !!bool "false"
@@ -23317,7 +23468,9 @@
                 - "length"
                 - "mnemonic"
                 - "operands"
+                - "representation"
                 - "text"
+                - "value"
                 "type": "string"
               "maxItems": !!int "256"
               "minItems": !!int "1"
@@ -23498,7 +23651,11 @@
                 "maxItems": !!int "2147483647"
                 "minItems": !!int "0"
                 "type": "array"
+              "representation":
+                "type": "string"
               "text":
+                "type": "string"
+              "value":
                 "type": "string"
             "required":
             - "address"
@@ -32834,7 +32991,54 @@
       "properties":
         "filter":
           "additionalProperties": !!bool "false"
-          "properties": {}
+          "properties":
+            "selector":
+              "discriminator":
+                "propertyName": "kind"
+              "oneOf":
+              - "additionalProperties": !!bool "false"
+                "properties":
+                  "address":
+                    "minLength": !!int "1"
+                    "type": "string"
+                  "kind":
+                    "enum":
+                    - "address"
+                    "type": "string"
+                "required":
+                - "kind"
+                - "address"
+                "type": "object"
+              - "additionalProperties": !!bool "false"
+                "properties":
+                  "entry":
+                    "minLength": !!int "1"
+                    "type": "string"
+                  "kind":
+                    "enum":
+                    - "function"
+                    "type": "string"
+                "required":
+                - "kind"
+                - "entry"
+                "type": "object"
+              - "additionalProperties": !!bool "false"
+                "properties":
+                  "end":
+                    "minLength": !!int "1"
+                    "type": "string"
+                  "kind":
+                    "enum":
+                    - "range"
+                    "type": "string"
+                  "start":
+                    "minLength": !!int "1"
+                    "type": "string"
+                "required":
+                - "kind"
+                - "start"
+                - "end"
+                "type": "object"
           "type": "object"
         "page":
           "additionalProperties": !!bool "false"

@@ -342,8 +342,90 @@ class CallSiteAndGraphMethodsTest {
     assertEquals(AddressScanOptions.DEFAULT_TIMEOUT_MS, capturedScan.get().timeoutMs());
   }
 
+  @Test
+  void callGraphAndBasicBlocksClampTimeoutToRemainingBatchTime() throws Exception {
+    java.util.concurrent.atomic.AtomicLong fakeNanos =
+        new java.util.concurrent.atomic.AtomicLong(1_000_000_000L);
+    AtomicReference<Integer> capturedGraphTimeout = new AtomicReference<>();
+    AtomicReference<Integer> capturedBlockTimeout = new AtomicReference<>();
+
+    FunctionService functions =
+        proxy(
+            FunctionService.class,
+            (method, args) -> {
+              assertEquals("getCallGraph", method);
+              FunctionCallGraphQuery query = (FunctionCallGraphQuery) args[0];
+              capturedGraphTimeout.set(query.timeoutMs());
+              fakeNanos.addAndGet(45_000L * 1_000_000L);
+              return new FunctionCallGraphResource(
+                  "ram:00102000", List.of(), List.of(), false, "completed", 1L);
+            });
+    ListingService listing =
+        proxy(
+            ListingService.class,
+            (method, args) -> {
+              assertEquals("listBasicBlocks", method);
+              AddressScanOptions scan = (AddressScanOptions) args[1];
+              capturedBlockTimeout.set(scan.timeoutMs());
+              ScanProgress progress =
+                  new ScanProgress(
+                      ScanProgress.Kind.ADDRESS,
+                      "ram:00102000",
+                      "ram:00102000",
+                      "ram:00102000",
+                      "ram:00102000",
+                      true,
+                      ScanProgress.StopReason.COMPLETED,
+                      1L);
+              return Page.scanned(List.of(), 100, null, progress);
+            });
+
+    ApiRegistry registry =
+        registryWith(functions, listing, unused(ReferenceService.class), fakeNanos::get);
+    fakeNanos.addAndGet(20_000L * 1_000_000L);
+
+    registry.dispatch(
+        "batch.execute",
+        Map.of(
+            "items",
+            List.of(
+                Map.of(
+                    "id",
+                    "cg-1",
+                    "method",
+                    "function_call_graph.get",
+                    "arguments",
+                    Map.of(
+                        "selector",
+                        Map.of("entry", "0x102000"),
+                        "scan",
+                        Map.of("timeout_ms", 60_000))),
+                Map.of(
+                    "id",
+                    "bb-1",
+                    "method",
+                    "basic_block.list",
+                    "arguments",
+                    Map.of(
+                        "filter",
+                        Map.of("selector", Map.of("kind", "function", "entry", "0x102000")),
+                        "scan",
+                        Map.of("timeout_ms", 30_000))))));
+
+    assertEquals(60_000, capturedGraphTimeout.get());
+    assertEquals(15_000, capturedBlockTimeout.get());
+  }
+
   private static ApiRegistry registryWith(
       FunctionService functions, ListingService listing, ReferenceService references) {
+    return registryWith(functions, listing, references, System::nanoTime);
+  }
+
+  private static ApiRegistry registryWith(
+      FunctionService functions,
+      ListingService listing,
+      ReferenceService references,
+      java.util.function.LongSupplier nanoTime) {
     AnalysisService analysis =
         proxy(
             AnalysisService.class,
@@ -379,7 +461,7 @@ class CallSiteAndGraphMethodsTest {
             unused(DataTypeService.class),
             transaction,
             "test-session");
-    return new ApiRegistry(services, "test-session", Map::of, () -> {});
+    return new ApiRegistry(services, "test-session", Map::of, () -> {}, nanoTime);
   }
 
   private interface Handler {

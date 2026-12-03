@@ -62,7 +62,7 @@ class ScanListFilterTest {
 
     ApiCatalog catalog = ApiRegistry.catalog();
     assertEquals(Map.of(), filterProperties(catalog, "data_unit.list"));
-    assertEquals(Map.of(), filterProperties(catalog, "instruction.list"));
+    assertEquals(Set.of("selector"), filterProperties(catalog, "instruction.list").keySet());
     assertEquals(Set.of("kind"), filterProperties(catalog, "code_unit.list").keySet());
     assertEquals(
         List.of("from", "to", "type", "direction", "selector"),
@@ -160,6 +160,13 @@ class ScanListFilterTest {
                     "timeout_ms", 2500)));
     assertEquals(expected, harness.lastSymbolQuery.get().scan());
     assertEquals("0x1500", harness.lastSymbolQuery.get().address());
+
+    harness.registry.dispatch(
+        "instruction.list",
+        Map.of(
+            "filter", Map.of("selector", Map.of("kind", "address", "address", "0x1000")),
+            "scan", Map.of("timeout_ms", 1700)));
+    assertEquals(new AddressScanOptions(null, null, 1700), harness.lastScan.get());
 
     harness.registry.dispatch(
         "flow_override.list",
@@ -325,8 +332,11 @@ class ScanListFilterTest {
               (method, args) -> {
                 AddressScanOptions scan =
                     switch (method) {
-                      case "listCodeUnits", "listInstructions", "listDataUnits" ->
-                          (AddressScanOptions) args[0];
+                      case "listCodeUnits", "listDataUnits" -> (AddressScanOptions) args[0];
+                      case "listInstructions" ->
+                          args.length == 4
+                              ? (AddressScanOptions) args[1]
+                              : (AddressScanOptions) args[0];
                       case "getFlowOverrides" -> (AddressScanOptions) args[2];
                       case "listBasicBlocks" -> (AddressScanOptions) args[1];
                       default -> throw new AssertionError(method);
@@ -334,7 +344,9 @@ class ScanListFilterTest {
                 lastScan.set(scan);
                 int limit =
                     switch (method) {
-                      case "listCodeUnits", "listInstructions", "listDataUnits" -> (Integer) args[1];
+                      case "listCodeUnits", "listDataUnits" -> (Integer) args[1];
+                      case "listInstructions" ->
+                          args.length == 4 ? (Integer) args[2] : (Integer) args[1];
                       case "getFlowOverrides" -> (Integer) args[3];
                       case "listBasicBlocks" -> (Integer) args[3];
                       default -> 100;
