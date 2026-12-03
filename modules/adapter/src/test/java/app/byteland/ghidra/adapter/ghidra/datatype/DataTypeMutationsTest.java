@@ -98,6 +98,8 @@ class DataTypeMutationsTest {
                 null,
                 null,
                 null,
+                null,
+                null,
                 null));
     TransactionRunner transactionRunner =
         new TransactionRunner() {
