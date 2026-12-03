@@ -34,10 +34,22 @@ public final class CppSymbolIndex implements AutoCloseable {
   private final AtomicLong invalidationEpoch = new AtomicLong();
   private final AtomicLong programEpoch = new AtomicLong();
 
+  /**
+   * Creates a C++ symbol index with default bounds and the standard Ghidra demangler.
+   *
+   * @param session owning Ghidra session
+   */
   public CppSymbolIndex(GhidraSession session) {
     this(session, CppSymbolIndexConfig.defaults(), DemanglerUtil::demangle, true);
   }
 
+  /**
+   * Creates a C++ symbol index with explicit bounds and a custom demangler.
+   *
+   * @param session owning Ghidra session
+   * @param config memory and batch bounds for the index
+   * @param demangler C++ symbol demangler implementation
+   */
   public CppSymbolIndex(
       GhidraSession session, CppSymbolIndexConfig config, CppDemangler demangler) {
     this(session, config, demangler, false);
@@ -61,12 +73,26 @@ public final class CppSymbolIndex implements AutoCloseable {
     prewarmer.start();
   }
 
-  /** Returns the demangled signature for {@code name}, or {@code null} when unsupported. */
+  /**
+   * Returns the demangled signature for {@code name}, or {@code null} when unsupported.
+   *
+   * @param program target Ghidra program, or {@code null} for the active session program
+   * @param name raw symbol name
+   * @param address symbol address, or {@code null}
+   * @return demangled signature string, or {@code null}
+   */
   public String demangled(Program program, String name, Address address) {
     return lookup(program, name, address).signature();
   }
 
-  /** Returns the decoded symbol entry for {@code name}, and decodes on demand on a cache miss. */
+  /**
+   * Returns the decoded symbol entry for {@code name}, and decodes on demand on a cache miss.
+   *
+   * @param program target Ghidra program, or {@code null} for the active session program
+   * @param name raw symbol name
+   * @param address symbol address, or {@code null}
+   * @return decoded symbol entry, or {@link DecodedSymbol#EMPTY}
+   */
   public DecodedSymbol lookup(Program program, String name, Address address) {
     if (!CppSymbolNames.isMangled(name)) {
       return DecodedSymbol.EMPTY;
@@ -144,7 +170,13 @@ public final class CppSymbolIndex implements AutoCloseable {
     }
   }
 
-  /** Decodes {@code name} into the index outside {@code executionLock} without counting a read hit. */
+  /**
+   * Decodes {@code name} into the index outside {@code executionLock} without a read hit count.
+   *
+   * @param program target Ghidra program, or {@code null} for the active session program
+   * @param name raw symbol name
+   * @param address symbol address, or {@code null}
+   */
   public void warmOnDemand(Program program, String name, Address address) {
     if (!CppSymbolNames.isMangled(name) || closed) {
       return;
@@ -197,10 +229,23 @@ public final class CppSymbolIndex implements AutoCloseable {
     }
   }
 
+  /**
+   * Reports if background pre-warming is synchronized with the given program state.
+   *
+   * @param program target Ghidra program
+   * @return {@code true} if the index matches the current program modification number
+   */
   public boolean isSyncedWithProgram(Program program) {
     return prewarmer.isSyncedWithProgram(program);
   }
 
+  /**
+   * Returns the cached symbol table snapshot if it matches the current program state.
+   *
+   * @param program target Ghidra program
+   * @param iterationStart start address for symbol iteration
+   * @return matching symbol table snapshot, or {@code null} when unavailable or stale
+   */
   public SymbolTableSnapshot symbolSnapshotIfCurrent(Program program, Address iterationStart) {
     if (closed) {
       return null;
@@ -213,38 +258,85 @@ public final class CppSymbolIndex implements AutoCloseable {
     return null;
   }
 
+  /**
+   * Waits until background pre-warming finishes or the timeout elapses.
+   *
+   * @param timeout maximum wait duration
+   * @return {@code true} if pre-warming reached quiescence before the timeout
+   * @throws InterruptedException if the thread is interrupted while it waits
+   */
   public boolean awaitPrewarm(Duration timeout) throws InterruptedException {
     return prewarmer.awaitQuiescence(timeout);
   }
 
+  /**
+   * Reports if background pre-warming is currently active.
+   *
+   * @return {@code true} if background pre-warming is active
+   */
   public boolean isPrewarming() {
     return prewarmer.isPrewarming();
   }
 
+  /**
+   * Reports if this index has been closed.
+   *
+   * @return {@code true} if closed
+   */
   public boolean isClosed() {
     return closed;
   }
 
+  /**
+   * Returns the number of cache hits recorded by {@link #lookup}.
+   *
+   * @return cache hit count
+   */
   public long hits() {
     return hits.sum();
   }
 
+  /**
+   * Returns the number of cache misses recorded by {@link #lookup}.
+   *
+   * @return cache miss count
+   */
   public long misses() {
     return misses.sum();
   }
 
+  /**
+   * Returns the number of demangler invocations run by this index.
+   *
+   * @return demangler call count
+   */
   public long demangleCalls() {
     return demangleCalls.get();
   }
 
+  /**
+   * Returns the current number of decoded symbol entries stored in the cache.
+   *
+   * @return cached entry count
+   */
   public int entryCount() {
     return cache.entryCount();
   }
 
+  /**
+   * Returns the estimated heap usage in bytes for cached entries and snapshots.
+   *
+   * @return estimated byte usage
+   */
   public long estimatedBytes() {
     return cache.estimatedBytes();
   }
 
+  /**
+   * Returns the memory and batch bounds configured for this index.
+   *
+   * @return index configuration
+   */
   public CppSymbolIndexConfig config() {
     return config;
   }

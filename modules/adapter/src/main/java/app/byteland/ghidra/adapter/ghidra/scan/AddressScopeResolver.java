@@ -8,13 +8,27 @@ import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Function;
 import java.util.NoSuchElementException;
 
+/**
+ * Resolves address, function, and range selector scopes into Ghidra address sets.
+ */
 public final class AddressScopeResolver {
   private final GhidraSession context;
 
+  /**
+   * Creates a scope resolver for an active Ghidra session.
+   *
+   * @param context active Ghidra session
+   */
   public AddressScopeResolver(GhidraSession context) {
     this.context = context;
   }
 
+  /**
+   * Resolves a selector scope to its covered address set in the active program.
+   *
+   * @param scope address, function, or range scope to resolve
+   * @return resolved Ghidra address set view
+   */
   public AddressSetView resolve(FlowOverrideScope scope) {
     return switch (scope) {
       case FlowOverrideScope.FunctionScope function -> resolveFunction(function.entry());
