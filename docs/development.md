@@ -109,11 +109,18 @@ The Python script builds its own x86-64 ELF test binary and symbol map without e
 ## Quality Checks
 
 CI runs verification across Linux, macOS, and Windows on x86-64 and ARM64.
+Install the `pre-commit` and `commit-msg` Git hooks once per clone:
+
+```bash
+pre-commit install --install-hooks
+```
+
 Before you submit a change, run the local lint, hygiene, and verification checks.
 
 On Linux and macOS:
 
 ```bash
+pre-commit run --all-files
 actionlint
 shellcheck .github/scripts/*.sh
 bash .github/scripts/verify-repository-hygiene.sh
@@ -125,10 +132,13 @@ python3 tests/release_archive_reproducibility.py
 On Windows in PowerShell (run the hygiene script in Git Bash):
 
 ```powershell
+pre-commit run --all-files
 bash .github/scripts/verify-repository-hygiene.sh
 .\gradlew.bat --no-daemon clean verify
 python tests/function_mutation_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
 ```
+
+Obey the repository rules in [AGENTS.md](../AGENTS.md) and the [commit message rules](../AGENTS.md#commit-messages).
 
 To check module import boundaries without a Ghidra installation, run:
 
@@ -138,7 +148,8 @@ To check module import boundaries without a Ghidra installation, run:
 
 The verification tasks check:
 - **Workflows and Shell Scripts**: `actionlint` and `shellcheck` check GitHub Actions workflows, composite actions, and shell scripts.
-- **Repository Hygiene**: `verify-repository-hygiene.sh` checks tracked files, duplicates, the `docs/api.md` method count, SHA-pinned GitHub Actions, URLs, and MCP tool names.
+- **Repository Hygiene**: `pre-commit` and `verify-repository-hygiene.sh` check tracked files, empty and duplicate files, generated files, the `docs/api.md` method count, SHA-pinned GitHub Actions, URLs, and MCP tool names.
+- **Commit Messages**: `commit-msg` hooks and pull request checks verify Conventional Commit headers, scopes, 72-character lines, and `- ` list bodies.
 - **Unit Tests**: `check` runs JUnit tests across all Java modules.
 - **Architecture**: `verifyArchitecture` verifies that only adapter and launcher import Ghidra classes.
 - **Contract Drift**: `verifyApiContracts` verifies that contracts match code.
