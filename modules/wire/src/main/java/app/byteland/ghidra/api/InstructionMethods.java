@@ -40,19 +40,32 @@ final class InstructionMethods implements ApiMethodProvider {
                 .services()
                 .listingService()
                 .getInstruction(text(selector(request), ApiVocabulary.ADDRESS)));
+    Map<String, Object> flowSelector = ApiSchemaCatalog.flowSelector();
     registry.scanList(
         "instruction.list",
-        ApiSchemaCatalog.scanListInput(WireSchema.object(Map.of())),
+        ApiSchemaCatalog.scanListInput(
+            WireSchema.object(ApiSchemaCatalog.props(ApiVocabulary.SELECTOR, flowSelector))),
         ApiSchemaCatalog.instructionFields(),
         List.of(ApiVocabulary.ADDRESS),
-        (request, page) ->
-            registry
+        (request, page) -> {
+          Map<String, Object> filter = filter(request);
+          Object rawSelector = filter.get(ApiVocabulary.SELECTOR);
+          AddressScanOptions scan = addressScan(request);
+          if (rawSelector instanceof Map<?, ?>) {
+            return registry
                 .services()
                 .listingService()
                 .listInstructions(
-                    addressScan(request),
+                    flowScope(object(filter, ApiVocabulary.SELECTOR), "/filter/selector"),
+                    scan,
                     page.limit(),
-                    page.cursor()));
+                    page.cursor());
+          }
+          return registry
+              .services()
+              .listingService()
+              .listInstructions(scan, page.limit(), page.cursor());
+        });
     registry.writeItemsResult(
         "instruction.assemble",
         MethodEffects.mutation(true, true),
@@ -100,7 +113,6 @@ final class InstructionMethods implements ApiMethodProvider {
                 .disassembleInstructions(
                     addressOrRangeScope(selector(request)),
                     bool(request, "follow_flow").orElse(true)));
-    Map<String, Object> flowSelector = ApiSchemaCatalog.flowSelector();
     Map<String, Object> flowFilter =
         WireSchema.object(
             ApiSchemaCatalog.props(
@@ -175,7 +187,10 @@ final class InstructionMethods implements ApiMethodProvider {
               .getFlowOverrides(
                   scope,
                   flowOverrides(null, List.of("branch", "call", "call_return", "return")),
-                  new AddressScanOptions(null, null, AddressScanOptions.DEFAULT_TIMEOUT_MS),
+                  new AddressScanOptions(
+                      null,
+                      null,
+                      BatchMethod.clampTimeoutMs(AddressScanOptions.DEFAULT_TIMEOUT_MS)),
                   MAX_LIMIT,
                   null);
         });

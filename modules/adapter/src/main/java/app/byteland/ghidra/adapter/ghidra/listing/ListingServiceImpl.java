@@ -1,6 +1,7 @@
 package app.byteland.ghidra.adapter.ghidra.listing;
 
 import app.byteland.ghidra.adapter.ghidra.GhidraSession;
+import app.byteland.ghidra.adapter.ghidra.scan.AddressScopeResolver;
 import app.byteland.ghidra.service.AddressScanOptions;
 import app.byteland.ghidra.service.Page;
 import app.byteland.ghidra.service.listing.AddressOrRangeScope;
@@ -23,9 +24,10 @@ public final class ListingServiceImpl implements ListingService {
   private final ListingFlowOverrideMutations flowOverrideMutations;
 
   public ListingServiceImpl(GhidraSession context) {
+    AddressScopeResolver scopeResolver = new AddressScopeResolver(context);
     this.codeUnitQueries = new ListingCodeUnitQueries(context);
     this.codeUnitMutations = new ListingCodeUnitMutations(context);
-    this.instructionQueries = new ListingInstructionQueries(context);
+    this.instructionQueries = new ListingInstructionQueries(context, scopeResolver);
     ListingAssemblerCache assemblerCache = new ListingAssemblerCache();
     context.onProgramClosed(assemblerCache::releaseProgram);
     this.instructionMutations = new ListingInstructionMutations(context, assemblerCache);
@@ -48,8 +50,8 @@ public final class ListingServiceImpl implements ListingService {
 
   @Override
   public Page<InstructionResource> listInstructions(
-      AddressScanOptions scan, int limit, String cursor) {
-    return instructionQueries.listInstructions(scan, limit, cursor);
+      FlowOverrideScope scope, AddressScanOptions scan, int limit, String cursor) {
+    return instructionQueries.listInstructions(scope, scan, limit, cursor);
   }
 
   @Override
