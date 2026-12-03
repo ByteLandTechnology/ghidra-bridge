@@ -14,6 +14,7 @@ import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.InstructionIterator;
 import java.util.NoSuchElementException;
+import java.util.Set;
 
 final class ListingInstructionQueries {
   private final GhidraSession context;
@@ -30,13 +31,27 @@ final class ListingInstructionQueries {
 
   Page<InstructionResource> listInstructions(
       AddressScanOptions options, int limit, String cursorRaw) {
-    return listInstructions(null, options, limit, cursorRaw);
+    return listInstructions(null, options, limit, cursorRaw, null);
+  }
+
+  Page<InstructionResource> listInstructions(
+      AddressScanOptions options, int limit, String cursorRaw, Set<String> fields) {
+    return listInstructions(null, options, limit, cursorRaw, fields);
   }
 
   Page<InstructionResource> listInstructions(
       FlowOverrideScope scope, AddressScanOptions options, int limit, String cursorRaw) {
+    return listInstructions(scope, options, limit, cursorRaw, null);
+  }
+
+  Page<InstructionResource> listInstructions(
+      FlowOverrideScope scope,
+      AddressScanOptions options,
+      int limit,
+      String cursorRaw,
+      Set<String> fields) {
     if (scope != null) {
-      return listScopedInstructions(scope, options, limit, cursorRaw);
+      return listScopedInstructions(scope, options, limit, cursorRaw, fields);
     }
     int normalizedLimit = Page.clampLimit(limit);
     AddressScanRanges.Resolved range = AddressScanRanges.resolve(context, options, true);
@@ -57,7 +72,10 @@ final class ListingInstructionQueries {
       if (atOrBeforeCursor(address, cursor)) continue;
       if (range.afterEnd(address)) break;
       String canonical = AddressUtil.canonicalAddress(address);
-      scan.visit(canonical, canonical, ListingDescriptions.toInstructionItem(instruction, context));
+      scan.visit(
+          canonical,
+          canonical,
+          ListingDescriptions.toInstructionItem(instruction, context, fields));
       if (scan.stopped()) break;
     }
 
@@ -65,7 +83,11 @@ final class ListingInstructionQueries {
   }
 
   private Page<InstructionResource> listScopedInstructions(
-      FlowOverrideScope selected, AddressScanOptions options, int limit, String cursorRaw) {
+      FlowOverrideScope selected,
+      AddressScanOptions options,
+      int limit,
+      String cursorRaw,
+      Set<String> fields) {
     int normalizedLimit = Page.clampLimit(limit);
     AddressSet scopedAddresses = new AddressSet(scopes.resolve(selected));
     if (options.start() != null || options.end() != null) {
@@ -93,7 +115,10 @@ final class ListingInstructionQueries {
         continue;
       }
       String address = AddressUtil.canonicalAddress(instruction.getAddress());
-      scan.visit(address, address, ListingDescriptions.toInstructionItem(instruction, context));
+      scan.visit(
+          address,
+          address,
+          ListingDescriptions.toInstructionItem(instruction, context, fields));
       if (scan.stopped()) break;
     }
     return scan.finish();
@@ -114,12 +139,16 @@ final class ListingInstructionQueries {
   }
 
   InstructionResource getInstruction(String rawAddress) {
+    return getInstruction(rawAddress, null);
+  }
+
+  InstructionResource getInstruction(String rawAddress, Set<String> fields) {
     Address address = parseAddress(rawAddress);
     Instruction instruction = context.currentProgram().getListing().getInstructionAt(address);
     if (instruction == null) {
       throw new NoSuchElementException("no instruction at address");
     }
-    return ListingDescriptions.toInstructionItem(instruction, context);
+    return ListingDescriptions.toInstructionItem(instruction, context, fields);
   }
 
   private Address parseAddress(String rawAddress) {

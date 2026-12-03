@@ -2,6 +2,7 @@ package app.byteland.ghidra.adapter.ghidra.function;
 
 import app.byteland.ghidra.adapter.ghidra.AddressUtil;
 import app.byteland.ghidra.adapter.ghidra.CppSymbolNames;
+import app.byteland.ghidra.adapter.ghidra.FieldProjections;
 import app.byteland.ghidra.adapter.ghidra.GhidraSession;
 import app.byteland.ghidra.adapter.ghidra.QuerySnapshotCache;
 import app.byteland.ghidra.adapter.ghidra.scan.CompositeCursor;
@@ -54,22 +55,32 @@ final class FunctionRelationQueries {
   }
 
   Page<FunctionCallResource> getCallers(String rawAddress, int limit, String cursor) {
-    return getFunctionRelations(rawAddress, true, limit, cursor);
+    return getCallers(rawAddress, limit, cursor, null);
+  }
+
+  Page<FunctionCallResource> getCallers(
+      String rawAddress, int limit, String cursor, Set<String> fields) {
+    return getFunctionRelations(rawAddress, true, limit, cursor, fields);
   }
 
   Page<FunctionCallResource> getCallees(String rawAddress, int limit, String cursor) {
-    return getFunctionRelations(rawAddress, false, limit, cursor);
+    return getCallees(rawAddress, limit, cursor, null);
+  }
+
+  Page<FunctionCallResource> getCallees(
+      String rawAddress, int limit, String cursor, Set<String> fields) {
+    return getFunctionRelations(rawAddress, false, limit, cursor, fields);
   }
 
   private Page<FunctionCallResource> getFunctionRelations(
-      String rawAddress, boolean callers, int limit, String cursor) {
+      String rawAddress, boolean callers, int limit, String cursor, Set<String> fields) {
     if (cursor != null && cursor.indexOf('\0') >= 0) {
       CompositeCursor.parse(cursor, FUNCTION_CALL_RESOURCE);
     }
     Function function = resolver.resolveFunction(rawAddress);
     boolean hasCursor = cursor != null && !cursor.isBlank();
     if (!hasCursor || context == null || !context.canCacheSnapshots()) {
-      return selectRelationsBounded(function, callers, limit, cursor);
+      return selectRelationsBounded(function, callers, limit, cursor, fields);
     }
 
     Program snapshotProgram = context.currentProgramOrNull();
@@ -97,26 +108,39 @@ final class FunctionRelationQueries {
       sortedKeys = keys.toArray(String[]::new);
       Arrays.sort(sortedKeys);
       if (!context.canCacheSnapshots()) {
-        return selectRelationsBounded(function, callers, limit, cursor);
+        return selectRelationsBounded(function, callers, limit, cursor, fields);
       }
       if (context.currentProgramOrNull() == snapshotProgram
           && context.modificationNumber() == modNumber) {
         snapshots.putIfUnchanged(clearEpoch, cacheKey, sortedKeys);
       }
     }
-    FunctionCallResource.Direction direction =
-        callers ? FunctionCallResource.Direction.CALLERS : FunctionCallResource.Direction.CALLEES;
+    boolean needEntry = FieldProjections.allows(fields, "entry");
+    boolean needName = FieldProjections.allows(fields, "name");
+    boolean needCallSite = FieldProjections.allows(fields, "call_site");
+    boolean needNamespace = FieldProjections.allows(fields, "namespace");
+    boolean needDemangled = FieldProjections.allows(fields, "demangled_name");
+    FunctionCallResource.Direction direction = projectedDirection(callers, fields);
     Map<Function, PeerMetadata> metadataByFunction = new HashMap<>();
     return QuerySnapshotCache.slice(
         sortedKeys,
         limit,
         cursor,
         candidateKey -> resolveCandidateOrNull(snapshotProgram, candidateKey),
-        candidate -> describeCandidate(candidate, direction, metadataByFunction));
+        candidate ->
+            describeCandidate(
+                candidate,
+                direction,
+                needEntry,
+                needName,
+                needCallSite,
+                needNamespace,
+                needDemangled,
+                metadataByFunction));
   }
 
   private Page<FunctionCallResource> selectRelationsBounded(
-      Function function, boolean callers, int limit, String cursor) {
+      Function function, boolean callers, int limit, String cursor, Set<String> fields) {
     CollectedPeers collected = collectPeers(function, callers, Long.MAX_VALUE);
     Page.Selector<CandidateCall> selector = Page.selector(limit, cursor);
     for (PeerCalls peer : collected.peers()) {
@@ -131,11 +155,34 @@ final class FunctionRelationQueries {
         }
       }
     }
-    FunctionCallResource.Direction direction =
-        callers ? FunctionCallResource.Direction.CALLERS : FunctionCallResource.Direction.CALLEES;
+    boolean needEntry = FieldProjections.allows(fields, "entry");
+    boolean needName = FieldProjections.allows(fields, "name");
+    boolean needCallSite = FieldProjections.allows(fields, "call_site");
+    boolean needNamespace = FieldProjections.allows(fields, "namespace");
+    boolean needDemangled = FieldProjections.allows(fields, "demangled_name");
+    FunctionCallResource.Direction direction = projectedDirection(callers, fields);
     Map<Function, PeerMetadata> metadataByFunction = new HashMap<>();
     return selector.finish(
-        candidate -> describeCandidate(candidate, direction, metadataByFunction));
+        candidate ->
+            describeCandidate(
+                candidate,
+                direction,
+                needEntry,
+                needName,
+                needCallSite,
+                needNamespace,
+                needDemangled,
+                metadataByFunction));
+  }
+
+  private static FunctionCallResource.Direction projectedDirection(
+      boolean callers, Set<String> fields) {
+    if (!FieldProjections.allows(fields, "direction")) {
+      return null;
+    }
+    return callers
+        ? FunctionCallResource.Direction.CALLERS
+        : FunctionCallResource.Direction.CALLEES;
   }
 
   private CandidateCall resolveCandidateOrNull(Program snapshotProgram, String candidateKey) {
@@ -179,13 +226,22 @@ final class FunctionRelationQueries {
   private static FunctionCallResource describeCandidate(
       CandidateCall candidate,
       FunctionCallResource.Direction direction,
+      boolean needEntry,
+      boolean needName,
+      boolean needCallSite,
+      boolean needNamespace,
+      boolean needDemangled,
       Map<Function, PeerMetadata> metadataByFunction) {
     PeerMetadata metadata =
-        metadataByFunction.computeIfAbsent(candidate.function(), PeerMetadata::from);
+        !needName && !needNamespace && !needDemangled
+            ? PeerMetadata.EMPTY
+            : metadataByFunction.computeIfAbsent(
+                candidate.function(),
+                fn -> PeerMetadata.from(fn, needName, needNamespace, needDemangled));
     return new FunctionCallResource(
-        candidate.entry(),
+        needEntry ? candidate.entry() : null,
         metadata.name(),
-        candidate.callSite(),
+        needCallSite ? candidate.callSite() : null,
         direction,
         metadata.namespace(),
         metadata.demangled());
@@ -346,12 +402,17 @@ final class FunctionRelationQueries {
   private record CandidateCall(String entry, Function function, String callSite) {}
 
   private record PeerMetadata(String name, String namespace, String demangled) {
-    static PeerMetadata from(Function function) {
-      String name = function.getName();
+    private static final PeerMetadata EMPTY = new PeerMetadata(null, null, null);
+
+    static PeerMetadata from(
+        Function function, boolean needName, boolean needNamespace, boolean needDemangled) {
+      String rawName = needName || needDemangled ? function.getName() : null;
       return new PeerMetadata(
-          name,
-          function.getParentNamespace().getName(true),
-          CppSymbolNames.demangled(function.getProgram(), name, function.getEntryPoint()));
+          needName ? rawName : null,
+          needNamespace ? function.getParentNamespace().getName(true) : null,
+          needDemangled
+              ? CppSymbolNames.demangled(function.getProgram(), rawName, function.getEntryPoint())
+              : null);
     }
   }
 

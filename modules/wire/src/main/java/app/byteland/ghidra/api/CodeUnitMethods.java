@@ -38,15 +38,25 @@ final class CodeUnitMethods implements ApiMethodProvider {
             "value",
             "representation"),
         List.of(ApiVocabulary.ADDRESS),
-        (request, page) ->
-            registry
-                .services()
-                .listingService()
-                .listCodeUnits(
-                    addressScan(request),
-                    page.limit(),
-                    optionalText(filter(request), ApiVocabulary.KIND, "all"),
-                    page.cursor()));
+        (request, page, projectedFields) ->
+            projectedFields == null
+                ? registry
+                    .services()
+                    .listingService()
+                    .listCodeUnits(
+                        addressScan(request),
+                        page.limit(),
+                        optionalText(filter(request), ApiVocabulary.KIND, "all"),
+                        page.cursor())
+                : registry
+                    .services()
+                    .listingService()
+                    .listCodeUnits(
+                        addressScan(request),
+                        page.limit(),
+                        optionalText(filter(request), ApiVocabulary.KIND, "all"),
+                        page.cursor(),
+                        projectedFields));
     registry.scanList(
         "data_unit.list",
         ApiSchemaCatalog.scanListInput(WireSchema.object(Map.of())),
@@ -58,13 +68,19 @@ final class CodeUnitMethods implements ApiMethodProvider {
             "representation",
             ApiVocabulary.BYTES),
         List.of(ApiVocabulary.ADDRESS),
-        (request, page) ->
-            registry
-                .services()
-                .listingService()
-                .listDataUnits(
-                    addressScan(request),
-                    page.limit(),
-                    page.cursor()));
+        (request, page, projectedFields) ->
+            projectedFields == null
+                ? registry
+                    .services()
+                    .listingService()
+                    .listDataUnits(addressScan(request), page.limit(), page.cursor())
+                : registry
+                    .services()
+                    .listingService()
+                    .listDataUnits(
+                        addressScan(request),
+                        page.limit(),
+                        page.cursor(),
+                        projectedFields));
   }
 }
