@@ -50,6 +50,7 @@ Ghidra のバックグラウンド解析は独立したスレッドで実行さ�
 - `symbol.list`
 - `comment.list`
 - `flow_override.list`
+- `reference.list`
 - `listing_window.get`
 
 スキャン操作は `scan` オブジェクトを受け取ります。

@@ -50,6 +50,7 @@ Applicable list operations are:
 - `symbol.list`.
 - `comment.list`.
 - `flow_override.list`.
+- `reference.list`.
 - `listing_window.get`.
 
 Scan operations accept a `scan` object.
