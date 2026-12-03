@@ -1,5 +1,7 @@
 package app.byteland.ghidra;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +13,9 @@ import java.util.TreeMap;
  * Serializes objects to compact JSON and parses JSON text.
  */
 public final class JsonUtil {
+  /** Default maximum UTF-8 byte length permitted for serialized JSON output. */
+  public static final int DEFAULT_MAX_UTF8_BYTES = JsonWriter.DEFAULT_MAX_UTF8_BYTES;
+
   private JsonUtil() {}
 
   /**
@@ -24,7 +29,42 @@ public final class JsonUtil {
   }
 
   /**
-   * Wraps pre-serialized JSON text so {@link #toJson(Object)} writes it verbatim.
+   * Serializes a JSON-compatible value to compact JSON text within a UTF-8 byte limit.
+   *
+   * @param value map, list, string, number, boolean, or {@code null}
+   * @param maxUtf8Bytes maximum permitted UTF-8 byte length
+   * @return compact JSON string
+   */
+  public static String toJson(Object value, int maxUtf8Bytes) {
+    return JsonWriter.toJson(value, maxUtf8Bytes);
+  }
+
+  /**
+   * Measures the UTF-8 byte length of compact JSON output within a maximum limit.
+   *
+   * @param value map, list, string, number, boolean, or {@code null}
+   * @param maxUtf8Bytes maximum permitted UTF-8 byte length
+   * @return UTF-8 byte length of the serialized JSON text
+   */
+  public static int utf8ByteLength(Object value, int maxUtf8Bytes) {
+    return JsonWriter.utf8ByteLength(value, maxUtf8Bytes);
+  }
+
+  /**
+   * Writes compact UTF-8 JSON bytes to an output stream within a maximum byte limit.
+   *
+   * @param value map, list, string, number, boolean, or {@code null}
+   * @param output destination stream
+   * @param maxUtf8Bytes maximum permitted UTF-8 byte length
+   * @throws IOException if writing to {@code output} fails
+   */
+  public static void writeUtf8(Object value, OutputStream output, int maxUtf8Bytes)
+      throws IOException {
+    JsonWriter.writeUtf8(value, output, maxUtf8Bytes);
+  }
+
+  /**
+   * Wraps pre-serialized JSON text so {@link #toJson(Object)} writes it without changes.
    *
    * @param json valid pre-serialized JSON fragment
    * @return raw JSON marker value

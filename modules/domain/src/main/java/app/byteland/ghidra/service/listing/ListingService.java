@@ -28,7 +28,22 @@ public interface ListingService {
    * @param cursor optional pagination cursor
    * @return page of instruction resources
    */
-  Page<InstructionResource> listInstructions(AddressScanOptions scan, int limit, String cursor);
+  default Page<InstructionResource> listInstructions(
+      AddressScanOptions scan, int limit, String cursor) {
+    return listInstructions(null, scan, limit, cursor);
+  }
+
+  /**
+   * Returns one page of instructions within an optional selector scope.
+   *
+   * @param scope optional address, function, or range scope
+   * @param scan address scan bounds and timeout options
+   * @param limit maximum instructions to return
+   * @param cursor optional pagination cursor
+   * @return page of instruction resources
+   */
+  Page<InstructionResource> listInstructions(
+      FlowOverrideScope scope, AddressScanOptions scan, int limit, String cursor);
 
   /**
    * Returns the metadata for one instruction by address.
