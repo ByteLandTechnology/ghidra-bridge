@@ -295,6 +295,156 @@ class BatchQueryMethodTest {
     assertEquals(3, programReads.get());
   }
 
+  @Test
+  void batchQueryEnforcesResponseSizeAndDeadlineLimitsWithoutTransactions() {
+    AtomicInteger memoryReads = new AtomicInteger();
+    String hex64K = "aa".repeat(65_536);
+    MemoryService memoryService =
+        proxy(
+            MemoryService.class,
+            (method, args) -> {
+              memoryReads.incrementAndGet();
+              return new app.byteland.ghidra.service.memory.MemoryResource(
+                  "ram:00100000",
+                  new app.byteland.ghidra.service.ByteSequence(
+                      app.byteland.ghidra.service.ByteSequence.Encoding.HEX, hex64K, 65_536));
+            });
+    java.util.concurrent.atomic.AtomicLong fakeNanos =
+        new java.util.concurrent.atomic.AtomicLong(1_000_000L);
+    java.util.List<Integer> observedTimeouts = new java.util.ArrayList<>();
+    ListingService listingService =
+        proxy(
+            ListingService.class,
+            (method, args) -> {
+              app.byteland.ghidra.service.AddressScanOptions scan =
+                  (app.byteland.ghidra.service.AddressScanOptions) args[0];
+              observedTimeouts.add(scan.timeoutMs());
+              fakeNanos.addAndGet(40_000L * 1_000_000L);
+              return app.byteland.ghidra.service.Page.scanned(
+                  List.of(),
+                  10,
+                  null,
+                  new app.byteland.ghidra.service.ScanProgress(
+                      app.byteland.ghidra.service.ScanProgress.Kind.ADDRESS,
+                      "ram:00100000",
+                      "ram:00100010",
+                      "ram:00100010",
+                      null,
+                      true,
+                      app.byteland.ghidra.service.ScanProgress.StopReason.COMPLETED,
+                      1L));
+            });
+    AnalysisService analysisService =
+        proxy(
+            AnalysisService.class,
+            (method, args) ->
+                new AnalysisResource(
+                    AnalysisResource.Kind.GHIDRA,
+                    AnalysisResource.Status.IDLE,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null));
+    TransactionRunner transactionRunner =
+        new TransactionRunner() {
+          @Override
+          public <T> T run(Operation<T> operation) {
+            throw new AssertionError("batch.query must not open a transaction");
+          }
+        };
+    BridgeServices services =
+        new BridgeServices(
+            unused(ProgramService.class),
+            unused(AddressService.class),
+            unused(CommentService.class),
+            unused(ReferenceService.class),
+            memoryService,
+            listingService,
+            unused(FunctionService.class),
+            unused(GlobalVariableService.class),
+            analysisService,
+            unused(DecompilationService.class),
+            unused(SymbolService.class),
+            unused(DataTypeService.class),
+            transactionRunner,
+            "sample.bin");
+    ApiRegistry registry =
+        new ApiRegistry(services, "s1", Map::of, () -> {}, fakeNanos::get);
+
+    java.util.List<Map<String, Object>> oversizedItems = new java.util.ArrayList<>();
+    for (int i = 0; i < 70; i++) {
+      oversizedItems.add(
+          Map.of(
+              "id",
+              "m-" + i,
+              "method",
+              "memory.read",
+              "arguments",
+              Map.of(
+                  "selector",
+                  Map.of("address", "ram:00100000"),
+                  "length",
+                  65_536,
+                  "encoding",
+                  "hex")));
+    }
+    ApiException perItemTooLarge =
+        assertThrows(
+            ApiException.class,
+            () -> registry.dispatch("batch.query", Map.of("items", oversizedItems)));
+    assertEquals(413, perItemTooLarge.status());
+    assertEquals("response_too_large", perItemTooLarge.error().code());
+    assertEquals(64, memoryReads.get());
+
+    memoryReads.set(0);
+    ApiException allOrNoneTooLarge =
+        assertThrows(
+            ApiException.class,
+            () ->
+                registry.dispatch(
+                    "batch.query",
+                    Map.of("transaction_mode", "all_or_none", "items", oversizedItems)));
+    assertEquals(409, allOrNoneTooLarge.status());
+    assertEquals("batch_rolled_back", allOrNoneTooLarge.error().code());
+    assertEquals(64, memoryReads.get());
+
+    ApiException timedOut =
+        assertThrows(
+            ApiException.class,
+            () ->
+                registry.dispatch(
+                    "batch.query",
+                    Map.of(
+                        "items",
+                        List.of(
+                            Map.of(
+                                "id",
+                                "scan-1",
+                                "method",
+                                "code_unit.list",
+                                "arguments",
+                                Map.of("scan", Map.of("timeout_ms", 50_000))),
+                            Map.of(
+                                "id",
+                                "scan-2",
+                                "method",
+                                "code_unit.list",
+                                "arguments",
+                                Map.of("scan", Map.of("timeout_ms", 50_000))),
+                            Map.of(
+                                "id",
+                                "scan-3",
+                                "method",
+                                "code_unit.list",
+                                "arguments",
+                                Map.of("scan", Map.of("timeout_ms", 50_000)))))));
+    assertEquals(408, timedOut.status());
+    assertEquals("operation_timed_out", timedOut.error().code());
+    assertEquals("scan-3", timedOut.error().details().get("failed_item"));
+    assertEquals(List.of(50_000, 20_000), observedTimeouts);
+  }
+
   @FunctionalInterface
   private interface CallHandler {
     Object invoke(String method, Object[] args) throws Exception;
