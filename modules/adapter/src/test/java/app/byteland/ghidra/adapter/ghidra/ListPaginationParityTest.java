@@ -23,6 +23,7 @@ import app.byteland.ghidra.service.datatype.DataTypeResource;
 import app.byteland.ghidra.service.datatype.DataTypeService;
 import app.byteland.ghidra.service.datatype.FunctionSignature;
 import app.byteland.ghidra.service.decompilation.DecompilationService;
+import app.byteland.ghidra.service.function.FunctionCallGraphResource;
 import app.byteland.ghidra.service.function.FunctionCallResource;
 import app.byteland.ghidra.service.function.FunctionResource;
 import app.byteland.ghidra.service.function.FunctionService;
@@ -572,6 +573,12 @@ class ListPaginationParityTest {
       @Override
       public void patchLocalVariable(
           String rawAddress, String currentName, String newName, DataTypeReference dataType) {
+        throw new UnsupportedOperationException();
+      }
+
+      @Override
+      public FunctionCallGraphResource getCallGraph(
+          FunctionCallGraphResource.FunctionCallGraphQuery query) {
         throw new UnsupportedOperationException();
       }
     };
