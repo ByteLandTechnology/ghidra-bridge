@@ -145,12 +145,12 @@ final class AgentWebSocketConnectionRunner {
 
   private void writeHandshakeFailure(Socket socket, WebSocketHandshake.HttpHandshakeException e) {
     try {
+      List<String> headers =
+          e.status() == 401
+              ? List.of("WWW-Authenticate: Bearer", "Connection: close")
+              : List.of("Connection: close");
       WebSocketHandshake.writeHttpResponse(
-          socket.getOutputStream(),
-          e.status(),
-          e.reason(),
-          List.of("Connection: close"),
-          e.getMessage());
+          socket.getOutputStream(), e.status(), e.reason(), headers, e.getMessage());
       WebSocketHandshake.closeAfterHttpError(socket, 1_000, 128 * 1024);
     } catch (IOException responseFailure) {
       e.addSuppressed(responseFailure);
