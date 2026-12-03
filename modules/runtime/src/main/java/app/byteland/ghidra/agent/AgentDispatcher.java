@@ -44,37 +44,31 @@ public final class AgentDispatcher implements AutoCloseable {
     T execute() throws Exception;
   }
 
-  /**
-   * Runs a lifecycle operation under the fair write lock while the dispatcher is open.
-   */
+  /** Runs a lifecycle operation under the fair write lock while the dispatcher is open. */
   public <T> T runExclusive(ExclusiveOperation<T> operation) throws Exception {
     Objects.requireNonNull(operation, "operation");
     return dispatchBarrier.run(() -> dispatchBarrier.runWrite(operation::execute));
   }
 
   public Object dispatch(String method, Map<String, Object> params) throws Exception {
-    return dispatchBarrier.run(
-        () -> {
-          ApiRegistry.PreparedDispatch prepared = apiRegistry.prepareDispatch(method, params);
-          Object rawResponse =
-              prepared.readOnly()
-                  ? dispatchBarrier.runRead(prepared::execute)
-                  : dispatchBarrier.runWrite(prepared::execute);
-          return prepared.encodeResponse(rawResponse);
-        });
+    return dispatchBarrier.run(() -> {
+      ApiRegistry.PreparedDispatch prepared = apiRegistry.prepareDispatch(method, params);
+      Object rawResponse =
+          prepared.readOnly()
+              ? dispatchBarrier.runRead(prepared::execute)
+              : dispatchBarrier.runWrite(prepared::execute);
+      return prepared.encodeResponse(rawResponse);
+    });
   }
 
-  /**
-   * Runs a lifecycle action under the fair write lock while the dispatcher is open.
-   */
+  /** Runs a lifecycle action under the fair write lock while the dispatcher is open. */
   public void runExclusive(Runnable action) {
     Objects.requireNonNull(action, "action");
     try {
-      runExclusive(
-          () -> {
-            action.run();
-            return null;
-          });
+      runExclusive(() -> {
+        action.run();
+        return null;
+      });
     } catch (RuntimeException error) {
       throw error;
     } catch (Exception error) {

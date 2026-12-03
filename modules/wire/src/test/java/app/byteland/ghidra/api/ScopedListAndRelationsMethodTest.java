@@ -72,7 +72,8 @@ class ScopedListAndRelationsMethodTest {
                   3L);
           return Page.scanned(List.of(item), limit, null, progress);
         };
-    ApiRegistry registry = registryWith(references, unused(ListingService.class), unused(FunctionService.class));
+    ApiRegistry registry =
+        registryWith(references, unused(ListingService.class), unused(FunctionService.class));
 
     Map<String, Object> response =
         (Map<String, Object>)
@@ -87,8 +88,10 @@ class ScopedListAndRelationsMethodTest {
                             Map.of("kind", "function", "entry", "0x401000")),
                     "scan",
                         Map.of(
-                            "range", Map.of("start", "0x401000", "end", "0x401040"),
-                            "timeout_ms", 5000),
+                            "range",
+                            Map.of("start", "0x401000", "end", "0x401040"),
+                            "timeout_ms",
+                            5000),
                     "page", Map.of("limit", 50)));
 
     assertEquals(new FlowOverrideScope.FunctionScope("0x401000"), capturedScope.get());
@@ -96,7 +99,8 @@ class ScopedListAndRelationsMethodTest {
     List<Map<String, Object>> items = (List<Map<String, Object>>) response.get("items");
     assertEquals(1, items.size());
     assertEquals(
-        Map.of("entry", "ram:00401000", "name", "caller_fn"), items.getFirst().get("from_function"));
+        Map.of("entry", "ram:00401000", "name", "caller_fn"),
+        items.getFirst().get("from_function"));
     assertEquals(
         Map.of("entry", "ram:00402000", "name", "callee_fn"), items.getFirst().get("to_function"));
     Map<String, Object> scanMeta = (Map<String, Object>) response.get("scan");
@@ -125,7 +129,8 @@ class ScopedListAndRelationsMethodTest {
                   100L);
           return Page.scanned(List.of(item), limit, "cursor-1", progress);
         };
-    ApiRegistry registry = registryWith(references, unused(ListingService.class), unused(FunctionService.class));
+    ApiRegistry registry =
+        registryWith(references, unused(ListingService.class), unused(FunctionService.class));
 
     Map<String, Object> response =
         (Map<String, Object>)
@@ -179,7 +184,8 @@ class ScopedListAndRelationsMethodTest {
                       1L);
               return Page.scanned(List.of(instr), (Integer) args[2], null, progress);
             });
-    ApiRegistry registry = registryWith(unused(ReferenceService.class), listing, unused(FunctionService.class));
+    ApiRegistry registry =
+        registryWith(unused(ReferenceService.class), listing, unused(FunctionService.class));
 
     Map<String, Object> response =
         (Map<String, Object>)
@@ -189,7 +195,11 @@ class ScopedListAndRelationsMethodTest {
                     "filter",
                     Map.of("selector", Map.of("kind", "function", "entry", "0x401000")),
                     "scan",
-                    Map.of("range", Map.of("start", "0x401000", "end", "0x409000"), "timeout_ms", 2000)));
+                    Map.of(
+                        "range",
+                        Map.of("start", "0x401000", "end", "0x409000"),
+                        "timeout_ms",
+                        2000)));
 
     assertEquals(new FlowOverrideScope.FunctionScope("0x401000"), capturedScope.get());
     assertEquals(new AddressScanOptions("0x401000", "0x409000", 2000), capturedScan.get());
@@ -249,7 +259,8 @@ class ScopedListAndRelationsMethodTest {
                       1L);
               return Page.scanned(List.of(defined, undefined), (Integer) args[1], null, progress);
             });
-    ApiRegistry registry = registryWith(unused(ReferenceService.class), listing, unused(FunctionService.class));
+    ApiRegistry registry =
+        registryWith(unused(ReferenceService.class), listing, unused(FunctionService.class));
 
     Map<String, Object> response =
         (Map<String, Object>) registry.dispatch("code_unit.list", Map.of());
@@ -287,7 +298,8 @@ class ScopedListAndRelationsMethodTest {
                           null));
               return Page.of(edges, (Integer) args[1], null);
             });
-    ApiRegistry registry = registryWith(unused(ReferenceService.class), unused(ListingService.class), functions);
+    ApiRegistry registry =
+        registryWith(unused(ReferenceService.class), unused(ListingService.class), functions);
 
     Map<String, Object> response =
         (Map<String, Object>)

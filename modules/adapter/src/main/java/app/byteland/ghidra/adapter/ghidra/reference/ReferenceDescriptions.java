@@ -56,8 +56,7 @@ final class ReferenceDescriptions {
         reference.getOperandIndex());
   }
 
-  private static String canonicalEndpoint(
-      Address address, Address anchor, String canonicalAnchor) {
+  private static String canonicalEndpoint(Address address, Address anchor, String canonicalAnchor) {
     return anchor != null && anchor.equals(address)
         ? canonicalAnchor
         : AddressUtil.canonicalAddress(address);

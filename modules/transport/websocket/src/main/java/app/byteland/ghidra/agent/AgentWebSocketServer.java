@@ -21,9 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 
-/**
- * Embedded WebSocket server for inbound JSON-RPC 2.0 connections.
- */
+/** Embedded WebSocket server for inbound JSON-RPC 2.0 connections. */
 public final class AgentWebSocketServer implements AutoCloseable {
   public static final String DEFAULT_PATH = "/ws/agent";
   private static final int SERVER_SHUTDOWN_CLOSE_CODE = 1001;
@@ -260,8 +258,7 @@ public final class AgentWebSocketServer implements AutoCloseable {
     private final AtomicBoolean running;
     private final int maxSockets;
     private final Map<Socket, Boolean> sockets = new LinkedHashMap<>();
-    private final Set<Socket> closedBeforeRead =
-        Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Socket> closedBeforeRead = Collections.newSetFromMap(new IdentityHashMap<>());
 
     PendingSockets(AtomicBoolean running, int maxSockets) {
       this.running = running;

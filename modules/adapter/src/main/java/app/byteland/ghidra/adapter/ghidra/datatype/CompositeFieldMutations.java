@@ -30,8 +30,7 @@ final class CompositeFieldMutations {
     addFields(access, addFields, resolver);
   }
 
-  static void removeFields(
-      CompositeAccess access, List<DataTypePatch.CompositeField> selectors) {
+  static void removeFields(CompositeAccess access, List<DataTypePatch.CompositeField> selectors) {
     if (selectors == null) return;
     List<Integer> ordinals = new ArrayList<>();
     for (DataTypePatch.CompositeField selector : selectors) {

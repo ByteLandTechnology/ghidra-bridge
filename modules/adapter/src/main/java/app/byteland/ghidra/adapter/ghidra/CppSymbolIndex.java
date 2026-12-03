@@ -13,9 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
-/**
- * Coordinates session-owned C++ symbol decoding, bounded caching, and background pre-warming.
- */
+/** Coordinates session-owned C++ symbol decoding, bounded caching, and background pre-warming. */
 public final class CppSymbolIndex implements AutoCloseable {
   private final GhidraSession session;
   private final CppSymbolIndexConfig config;
@@ -144,7 +142,9 @@ public final class CppSymbolIndex implements AutoCloseable {
     }
   }
 
-  /** Decodes {@code name} into the index outside {@code executionLock} without counting a read hit. */
+  /**
+   * Decodes {@code name} into the index outside {@code executionLock} without counting a read hit.
+   */
   public void warmOnDemand(Program program, String name, Address address) {
     if (!CppSymbolNames.isMangled(name) || closed) {
       return;
@@ -321,9 +321,7 @@ public final class CppSymbolIndex implements AutoCloseable {
       }
       demangleCalls.incrementAndGet();
       DecodedSymbol decoded = CppSymbolNames.decodeWith(demangler, program, name, address);
-      if (closed
-          || Thread.currentThread().isInterrupted()
-          || programEpoch.get() != decodeEpoch) {
+      if (closed || Thread.currentThread().isInterrupted() || programEpoch.get() != decodeEpoch) {
         ownFuture.completeExceptionally(new PrewarmAbortedException());
         completed = true;
         return false;
@@ -334,17 +332,13 @@ public final class CppSymbolIndex implements AutoCloseable {
       return fitted;
     } catch (Throwable failure) {
       if (!completed) {
-        if (closed
-            || Thread.currentThread().isInterrupted()
-            || programEpoch.get() != decodeEpoch) {
+        if (closed || Thread.currentThread().isInterrupted() || programEpoch.get() != decodeEpoch) {
           ownFuture.completeExceptionally(new PrewarmAbortedException());
         } else {
           ownFuture.completeExceptionally(failure);
         }
       }
-      if (closed
-          || Thread.currentThread().isInterrupted()
-          || programEpoch.get() != decodeEpoch) {
+      if (closed || Thread.currentThread().isInterrupted() || programEpoch.get() != decodeEpoch) {
         return false;
       }
       throw failure;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Check scoped list queries and relation fields in an isolated headless Ghidra project."""
+"""Check scoped list queries and relation fields in a headless Ghidra project."""
 
 import argparse
 import json
@@ -16,7 +16,6 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-
 
 STARTUP_POLL_ATTEMPTS = 240
 STARTUP_POLL_TIMEOUT_SECONDS = 120.0
@@ -34,8 +33,10 @@ DATA_OFFSET = 0x2000
 # x86-64 machine code fixture:
 # 0x00 _start:          call caller_multi; call split_entry; ret
 # 0x0b callee_target:   mov global_value(%rip), %eax; ret
-# 0x12 caller_multi:    push %rbp; call callee_target; nop; call callee_target; pop %rbp; ret
-# 0x20 split_entry:     push %rbp; test %edi, %edi; je .Lsplit_cold; mov $1, %eax; pop %rbp; ret
+# 0x12 caller_multi:    push %rbp; call callee_target; nop;
+#                       call callee_target; pop %rbp; ret
+# 0x20 split_entry:     push %rbp; test %edi, %edi; je .Lsplit_cold;
+#                       mov $1, %eax; pop %rbp; ret
 # 0x2c gap_interleaved: mov $42, %eax; ret
 # 0x32 .Lsplit_cold:    lea greeting_text(%rip), %rdi; call callee_target; pop %rbp; ret
 TEXT_BYTES = bytes.fromhex(
@@ -267,7 +268,8 @@ def archive_and_print_headless_log(log_path, report_log, tail_lines=LOG_TAIL_LIN
         text = ""
     tail = "\n".join(text.splitlines()[-tail_lines:])
     print(
-        f"=== headless.log (last {tail_lines} lines; saved full log to {report_log}) ===",
+        f"=== headless.log (last {tail_lines} lines; "
+        f"saved full log to {report_log}) ===",
         file=sys.stderr,
     )
     print(tail if tail else "<headless.log is empty>", file=sys.stderr, flush=True)
@@ -352,16 +354,25 @@ def run_test(headless, root):
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     url = f"http://127.0.0.1:{port}/mcp"
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+    }
 
     def call(message, timeout=30):
-        request = urllib.request.Request(url, json.dumps(message).encode(), headers, method="POST")
+        request = urllib.request.Request(
+            url, json.dumps(message).encode(), headers, method="POST"
+        )
         with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read().decode()
         if not body:
             return {}
         if body.startswith(("event:", "data:")):
-            body = next(line[5:].strip() for line in body.splitlines() if line.startswith("data:"))
+            body = next(
+                line[5:].strip()
+                for line in body.splitlines()
+                if line.startswith("data:")
+            )
         return json.loads(body)
 
     next_id = 10
@@ -399,9 +410,13 @@ def run_test(headless, root):
             if not cursor:
                 return items, res
 
-    repo_root = pathlib.Path(os.path.abspath(str(pathlib.Path(__file__).resolve().parents[1])))
+    repo_root = pathlib.Path(
+        os.path.abspath(str(pathlib.Path(__file__).resolve().parents[1]))
+    )
     scripts = repo_root / "build" / "ghidra-script"
-    report_log = repo_root / "build" / "reports" / "headless-regression" / "headless-scopes.log"
+    report_log = (
+        repo_root / "build" / "reports" / "headless-regression" / "headless-scopes.log"
+    )
     report_log.unlink(missing_ok=True)
     command = [
         str(headless),
@@ -438,7 +453,9 @@ def run_test(headless, root):
                 if time.monotonic() >= deadline:
                     break
                 if process.poll() is not None:
-                    raise RuntimeError(f"Ghidra stopped with exit code {process.returncode}")
+                    raise RuntimeError(
+                        f"Ghidra stopped with exit code {process.returncode}"
+                    )
                 try:
                     if call(initialize, timeout=5).get("result"):
                         ready = True
@@ -449,7 +466,8 @@ def run_test(headless, root):
                 raise RuntimeError("Ghidra did not start")
             call({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-            # Define global string and 32-bit int so code_unit.list and data_unit.list see DATA.
+            # Define global string and 32-bit int so code_unit.list and data_unit.list
+            # see DATA.
             tool(
                 "ghidra_global_variable",
                 "upsert",
@@ -475,26 +493,38 @@ def run_test(headless, root):
 
             # Create split_entry and gap_interleaved as separate functions.
             try:
-                tool("ghidra_function", "get", {"selector": {"entry": symbols["gap_interleaved"]}})
+                tool(
+                    "ghidra_function",
+                    "get",
+                    {"selector": {"entry": symbols["gap_interleaved"]}},
+                )
             except AssertionError:
                 tool(
                     "ghidra_function",
                     "create",
                     {
-                        "resource": {"entry": symbols["gap_interleaved"], "name": "gap_interleaved"},
+                        "resource": {
+                            "entry": symbols["gap_interleaved"],
+                            "name": "gap_interleaved",
+                        },
                         "disassemble": True,
                     },
                 )
             try:
                 split_fn = tool(
-                    "ghidra_function", "get", {"selector": {"entry": symbols["split_entry"]}}
+                    "ghidra_function",
+                    "get",
+                    {"selector": {"entry": symbols["split_entry"]}},
                 )
             except AssertionError:
                 split_fn = tool(
                     "ghidra_function",
                     "create",
                     {
-                        "resource": {"entry": symbols["split_entry"], "name": "split_entry"},
+                        "resource": {
+                            "entry": symbols["split_entry"],
+                            "name": "split_entry",
+                        },
                         "disassemble": True,
                     },
                 )
@@ -504,7 +534,10 @@ def run_test(headless, root):
                 "instruction.list",
                 {
                     "filter": {
-                        "selector": {"kind": "function", "entry": symbols["gap_interleaved"]}
+                        "selector": {
+                            "kind": "function",
+                            "entry": symbols["gap_interleaved"],
+                        }
                     },
                     "page": {"limit": 1},
                 },
@@ -517,7 +550,12 @@ def run_test(headless, root):
                 "ghidra_listing",
                 "instruction.list",
                 {
-                    "filter": {"selector": {"kind": "function", "entry": symbols["split_entry"]}},
+                    "filter": {
+                        "selector": {
+                            "kind": "function",
+                            "entry": symbols["split_entry"],
+                        }
+                    },
                     "page": {"limit": 1},
                 },
             )
@@ -576,14 +614,18 @@ def run_test(headless, root):
             for u in undefined_units:
                 assert "value" not in u and "representation" not in u
 
-            # 3. reference.list supports selector, scan.range, single-anchor, and function fields.
+            # 3. reference.list supports selector, scan.range, single-anchor, and
+            # function fields.
             split_out_refs, ref_meta = paginate(
                 "ghidra_reference",
                 "list",
                 {
                     "filter": {
                         "direction": "from",
-                        "selector": {"kind": "function", "entry": symbols["split_entry"]},
+                        "selector": {
+                            "kind": "function",
+                            "entry": symbols["split_entry"],
+                        },
                     },
                     "page": {"limit": 1},
                     "scan": {"timeout_ms": 5000},
@@ -603,7 +645,9 @@ def run_test(headless, root):
                     "page": {"limit": 1},
                 },
             )
-            call_in_refs = [r for r in callee_in_refs if r["type"] == "UNCONDITIONAL_CALL"]
+            call_in_refs = [
+                r for r in callee_in_refs if r["type"] == "UNCONDITIONAL_CALL"
+            ]
             assert len(call_in_refs) == 3, callee_in_refs
             for ref in call_in_refs:
                 assert "from_function" in ref
@@ -626,12 +670,16 @@ def run_test(headless, root):
             )
             assert len(range_in_refs) >= 4
 
-            # 4. function_call.list populates call_site in deterministic order across pages.
+            # 4. function_call.list populates call_site in deterministic order across
+            # pages.
             callees, _ = paginate(
                 "ghidra_function",
                 "call.list",
                 {
-                    "filter": {"entry": symbols["caller_multi"], "direction": "callees"},
+                    "filter": {
+                        "entry": symbols["caller_multi"],
+                        "direction": "callees",
+                    },
                     "page": {"limit": 1},
                 },
             )
@@ -644,11 +692,16 @@ def run_test(headless, root):
                 "ghidra_function",
                 "call.list",
                 {
-                    "filter": {"entry": symbols["callee_target"], "direction": "callers"},
+                    "filter": {
+                        "entry": symbols["callee_target"],
+                        "direction": "callers",
+                    },
                     "page": {"limit": 1},
                 },
             )
-            multi_sites = [c["call_site"] for c in callers if c["name"] == "caller_multi"]
+            multi_sites = [
+                c["call_site"] for c in callers if c["name"] == "caller_multi"
+            ]
             assert len(multi_sites) == 2, callers
             assert multi_sites == [callees[0]["call_site"], callees[1]["call_site"]]
 
@@ -674,7 +727,8 @@ def run_test(headless, root):
             elif used_force_kill:
                 archive_and_print_headless_log(log_path, report_log)
                 raise RuntimeError(
-                    "Ghidra ignored graceful termination during shutdown and required force kill"
+                    "Ghidra ignored graceful termination during shutdown "
+                    "and required force kill"
                 )
 
 

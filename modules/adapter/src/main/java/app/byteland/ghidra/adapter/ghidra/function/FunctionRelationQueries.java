@@ -79,8 +79,7 @@ final class FunctionRelationQueries {
     String canonicalTarget = AddressUtil.canonicalAddress(function.getEntryPoint());
     String directionKey = callers ? "callers" : "callees";
     QuerySnapshotCache.Key cacheKey =
-        QuerySnapshotCache.Key.of(
-            FUNCTION_CALL_RESOURCE, modNumber, canonicalTarget, directionKey);
+        QuerySnapshotCache.Key.of(FUNCTION_CALL_RESOURCE, modNumber, canonicalTarget, directionKey);
     String[] sortedKeys = snapshots.get(cacheKey);
     if (sortedKeys == null) {
       CollectedPeers collected = collectPeers(function, callers, Long.MAX_VALUE);
@@ -220,9 +219,7 @@ final class FunctionRelationQueries {
     for (Map.Entry<String, PeerAccumulator> item : peersByEntry.entrySet()) {
       peers.add(
           new PeerCalls(
-              item.getKey(),
-              item.getValue().function(),
-              List.copyOf(item.getValue().callSites())));
+              item.getKey(), item.getValue().function(), List.copyOf(item.getValue().callSites())));
     }
     return new CollectedPeers(List.copyOf(peers), false);
   }

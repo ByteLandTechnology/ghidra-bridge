@@ -27,9 +27,7 @@ import app.byteland.ghidra.service.symbol.SymbolService;
 import ghidra.app.script.GhidraScript;
 import java.util.Objects;
 
-/**
- * Creates bridge service implementations for a Ghidra script or GUI session.
- */
+/** Creates bridge service implementations for a Ghidra script or GUI session. */
 public final class GhidraServiceFactory {
   private GhidraServiceFactory() {}
 

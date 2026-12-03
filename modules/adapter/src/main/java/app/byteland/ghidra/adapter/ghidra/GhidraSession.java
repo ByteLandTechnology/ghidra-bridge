@@ -54,7 +54,8 @@ public final class GhidraSession implements AutoCloseable {
   }
 
   public GhidraSession(Supplier<Program> programSupplier) {
-    this(ProgramHost.forProgramSupplier(Objects.requireNonNull(programSupplier, "programSupplier")));
+    this(
+        ProgramHost.forProgramSupplier(Objects.requireNonNull(programSupplier, "programSupplier")));
   }
 
   public GhidraSession(ProgramHost host) {
@@ -62,9 +63,7 @@ public final class GhidraSession implements AutoCloseable {
   }
 
   public GhidraSession(
-      GhidraScript script,
-      QuerySnapshotCache querySnapshots,
-      BooleanSupplier analyzingSupplier) {
+      GhidraScript script, QuerySnapshotCache querySnapshots, BooleanSupplier analyzingSupplier) {
     this(
         ProgramHost.forScript(Objects.requireNonNull(script, "script")),
         querySnapshots,
@@ -75,9 +74,7 @@ public final class GhidraSession implements AutoCloseable {
   }
 
   public GhidraSession(
-      ProgramHost host,
-      QuerySnapshotCache querySnapshots,
-      BooleanSupplier analyzingSupplier) {
+      ProgramHost host, QuerySnapshotCache querySnapshots, BooleanSupplier analyzingSupplier) {
     this(
         host,
         querySnapshots,
@@ -89,14 +86,10 @@ public final class GhidraSession implements AutoCloseable {
 
   public GhidraSession(
       GhidraScript script, CppSymbolIndexConfig indexConfig, CppDemangler demangler) {
-    this(
-        ProgramHost.forScript(Objects.requireNonNull(script, "script")),
-        indexConfig,
-        demangler);
+    this(ProgramHost.forScript(Objects.requireNonNull(script, "script")), indexConfig, demangler);
   }
 
-  public GhidraSession(
-      ProgramHost host, CppSymbolIndexConfig indexConfig, CppDemangler demangler) {
+  public GhidraSession(ProgramHost host, CppSymbolIndexConfig indexConfig, CppDemangler demangler) {
     this(
         host,
         new QuerySnapshotCache(),
@@ -207,9 +200,7 @@ public final class GhidraSession implements AutoCloseable {
   }
 
   boolean canCacheSymbolSnapshot(Program program) {
-    return program != null
-        && !Proxy.isProxyClass(program.getClass())
-        && !isAnalyzing(program);
+    return program != null && !Proxy.isProxyClass(program.getClass()) && !isAnalyzing(program);
   }
 
   public boolean holdsExecutionLock() {
@@ -399,7 +390,9 @@ public final class GhidraSession implements AutoCloseable {
   public Reference reference(Address fromAddress, Address toAddress, int operandIndex) {
     Objects.requireNonNull(fromAddress, "fromAddress");
     Objects.requireNonNull(toAddress, "toAddress");
-    return currentProgram().getReferenceManager().getReference(fromAddress, toAddress, operandIndex);
+    return currentProgram()
+        .getReferenceManager()
+        .getReference(fromAddress, toAddress, operandIndex);
   }
 
   public byte[] readBytes(Address start, int length) throws MemoryAccessException {

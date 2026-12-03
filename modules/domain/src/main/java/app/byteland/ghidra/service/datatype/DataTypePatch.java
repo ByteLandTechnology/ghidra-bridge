@@ -25,11 +25,7 @@ public sealed interface DataTypePatch
       String comment,
       boolean commentPresent) {
     public CompositeField(
-        String name,
-        String newName,
-        Integer offset,
-        Integer length,
-        DataTypeReference dataType) {
+        String name, String newName, Integer offset, Integer length, DataTypeReference dataType) {
       this(name, newName, offset, length, dataType, null, false);
     }
   }

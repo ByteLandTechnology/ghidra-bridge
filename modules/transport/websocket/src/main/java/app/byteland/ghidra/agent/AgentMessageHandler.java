@@ -105,8 +105,7 @@ final class AgentMessageHandler {
 
   private static String serializeOversizedFallback(Object requestId) {
     BridgeError fallback =
-        new BridgeError(
-            413, "response_too_large", "Response exceeds maximum size", null, Map.of());
+        new BridgeError(413, "response_too_large", "Response exceeds maximum size", null, Map.of());
     MessageEnvelope.Response response =
         new MessageEnvelope.Response(
             requestId,

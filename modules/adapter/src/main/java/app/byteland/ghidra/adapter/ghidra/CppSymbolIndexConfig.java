@@ -25,12 +25,10 @@ public record CppSymbolIndexConfig(int maxEntries, long maxBytes, int batchSize)
   public static CppSymbolIndexConfig defaults() {
     int configuredEntries =
         readPositiveInt(
-            MAX_ENTRIES_PROPERTY,
-            readPositiveInt(ALT_MAX_ENTRIES_PROPERTY, DEFAULT_MAX_ENTRIES));
+            MAX_ENTRIES_PROPERTY, readPositiveInt(ALT_MAX_ENTRIES_PROPERTY, DEFAULT_MAX_ENTRIES));
     long configuredBytes =
         readPositiveLong(
-            MAX_BYTES_PROPERTY,
-            readPositiveLong(ALT_MAX_BYTES_PROPERTY, DEFAULT_MAX_BYTES));
+            MAX_BYTES_PROPERTY, readPositiveLong(ALT_MAX_BYTES_PROPERTY, DEFAULT_MAX_BYTES));
     return new CppSymbolIndexConfig(
         configuredEntries, Math.max(256L, configuredBytes), DEFAULT_BATCH_SIZE);
   }

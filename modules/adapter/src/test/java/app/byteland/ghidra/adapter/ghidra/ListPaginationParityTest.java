@@ -88,7 +88,8 @@ class ListPaginationParityTest {
   @Test
   void wireResponsesAndCursorTokensMatchBaselineAcrossAllFourListMethods() throws Exception {
     Fixture fixture = buildFixture();
-    ApiRegistry actualRegistry = new ApiRegistry(fixture.actualServices(), "sess-1", Map::of, () -> {});
+    ApiRegistry actualRegistry =
+        new ApiRegistry(fixture.actualServices(), "sess-1", Map::of, () -> {});
     ApiRegistry baselineRegistry =
         new ApiRegistry(fixture.baselineServices(), "sess-1", Map::of, () -> {});
 
@@ -131,7 +132,9 @@ class ListPaginationParityTest {
         baselineRegistry,
         actualRegistry,
         "reference.list",
-        Map.of("filter", Map.of("to", "ram:00400000", "direction", "to", "type", "UNCONDITIONAL_CALL")),
+        Map.of(
+            "filter",
+            Map.of("to", "ram:00400000", "direction", "to", "type", "UNCONDITIONAL_CALL")),
         2);
     assertMethodParity(
         baselineRegistry,
@@ -271,10 +274,14 @@ class ListPaginationParityTest {
                     });
     Map<Address, Function> functionsByEntry =
         Map.of(
-            rootEntry, rootFn,
-            RAM.getAddress(0x00401000L), f1,
-            RAM.getAddress(0x00402000L), f2,
-            RAM.getAddress(0x00403000L), f3);
+            rootEntry,
+            rootFn,
+            RAM.getAddress(0x00401000L),
+            f1,
+            RAM.getAddress(0x00402000L),
+            f2,
+            RAM.getAddress(0x00403000L),
+            f3);
     FunctionManager fnManager =
         (FunctionManager)
             Proxy.newProxyInstance(
@@ -495,11 +502,10 @@ class ListPaginationParityTest {
           }
         }
         rows.sort(
-            Comparator.comparing(
-                row ->
-                    row.callSite() == null
-                        ? row.entry()
-                        : CompositeCursor.key(row.entry(), row.callSite())));
+            Comparator.comparing(row ->
+                row.callSite() == null
+                    ? row.entry()
+                    : CompositeCursor.key(row.entry(), row.callSite())));
         return Page.paginate(
             rows,
             limit,
@@ -604,17 +610,16 @@ class ListPaginationParityTest {
       Page<Keyed> page = Page.paginate(matched, limit, cursor, Keyed::key);
       List<ReferenceResource> items =
           page.items().stream()
-              .map(
-                  k ->
-                      new ReferenceResource(
-                          AddressUtil.canonicalAddress(k.ref().getFromAddress()),
-                          AddressUtil.canonicalAddress(k.ref().getToAddress()),
-                          k.ref().getReferenceType().getName(),
-                          k.ref().getOperandIndex(),
-                          k.ref().isPrimary(),
-                          String.valueOf(k.ref().getSource()),
-                          summaryFor(functionsByAddress.get(k.ref().getFromAddress())),
-                          summaryFor(functionsByAddress.get(k.ref().getToAddress()))))
+              .map(k ->
+                  new ReferenceResource(
+                      AddressUtil.canonicalAddress(k.ref().getFromAddress()),
+                      AddressUtil.canonicalAddress(k.ref().getToAddress()),
+                      k.ref().getReferenceType().getName(),
+                      k.ref().getOperandIndex(),
+                      k.ref().isPrimary(),
+                      String.valueOf(k.ref().getSource()),
+                      summaryFor(functionsByAddress.get(k.ref().getFromAddress())),
+                      summaryFor(functionsByAddress.get(k.ref().getToAddress()))))
               .toList();
       boolean complete = page.nextCursor() == null;
       String scanned = source.isEmpty() ? null : canonicalAnchor;

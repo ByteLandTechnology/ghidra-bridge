@@ -109,8 +109,7 @@ final class AgentServerConnection implements AgentWebSocketServer.Connection {
             && continueDrain.getAsBoolean()
             && !socketCloseStarted.get()
             && !socket.isClosed()) {
-          long remainingMillis =
-              TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+          long remainingMillis = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
           if (remainingMillis <= 0L) {
             break;
           }

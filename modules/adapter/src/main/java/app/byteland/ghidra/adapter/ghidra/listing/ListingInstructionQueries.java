@@ -81,8 +81,7 @@ final class ListingInstructionQueries {
             ? options.end()
             : AddressUtil.canonicalAddress(scopedAddresses.getMaxAddress());
     Address cursor = cursorRaw == null ? null : parseAddress(cursorRaw);
-    AddressSet iterationSet =
-        cursor == null ? scopedAddresses : tailFrom(scopedAddresses, cursor);
+    AddressSet iterationSet = cursor == null ? scopedAddresses : tailFrom(scopedAddresses, cursor);
 
     BoundedAddressScan<InstructionResource> scan =
         BoundedAddressScan.start(

@@ -16,9 +16,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
-/**
- * Immutable address-ordered memory-symbol snapshot tracked by program modification number.
- */
+/** Immutable address-ordered memory-symbol snapshot tracked by program modification number. */
 public final class SymbolTableSnapshot {
   static final int MAX_SCAN_STEPS_PER_LOCK = 1024;
 
@@ -95,9 +93,7 @@ public final class SymbolTableSnapshot {
   }
 
   boolean isCurrentForModification(Program program, long expectedMod) {
-    return program != null
-        && programRef.refersTo(program)
-        && modificationNumber == expectedMod;
+    return program != null && programRef.refersTo(program) && modificationNumber == expectedMod;
   }
 
   static Outcome build(
@@ -320,8 +316,7 @@ public final class SymbolTableSnapshot {
           symbol.getSymbolType() == null
               ? null
               : sharedStrings.computeIfAbsent(symbol.getSymbolType().toString(), k -> k);
-      String sourceText =
-          sharedStrings.computeIfAbsent(String.valueOf(symbol.getSource()), k -> k);
+      String sourceText = sharedStrings.computeIfAbsent(String.valueOf(symbol.getSource()), k -> k);
 
       rows.add(
           new RawRow(

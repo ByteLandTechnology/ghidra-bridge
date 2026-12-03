@@ -9,18 +9,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Stores decoded C++ symbol metadata within configurable entry and byte limits.
- */
+/** Stores decoded C++ symbol metadata within configurable entry and byte limits. */
 final class CppSymbolCache {
   private record CachedEntry(DecodedSymbol symbol, long bytes) {}
 
   private final CppSymbolIndexConfig config;
   private final Object lock = new Object();
-  private final LinkedHashMap<String, CachedEntry> entries =
-      new LinkedHashMap<>(256, 0.75f, true);
-  private final ConcurrentHashMap<String, CachedEntry> readView =
-      new ConcurrentHashMap<>(256);
+  private final LinkedHashMap<String, CachedEntry> entries = new LinkedHashMap<>(256, 0.75f, true);
+  private final ConcurrentHashMap<String, CachedEntry> readView = new ConcurrentHashMap<>(256);
   private long usedBytes;
   private long snapshotBytes;
   private boolean closed;
@@ -58,9 +54,7 @@ final class CppSymbolCache {
 
   boolean isAtCapacity() {
     synchronized (lock) {
-      return closed
-          || entries.size() >= config.maxEntries()
-          || usedBytes >= config.maxBytes();
+      return closed || entries.size() >= config.maxEntries() || usedBytes >= config.maxBytes();
     }
   }
 

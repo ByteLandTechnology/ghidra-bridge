@@ -9,9 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 
-/**
- * Serializes objects to compact JSON and parses JSON text.
- */
+/** Serializes objects to compact JSON and parses JSON text. */
 public final class JsonUtil {
   public static final int DEFAULT_MAX_UTF8_BYTES = JsonWriter.DEFAULT_MAX_UTF8_BYTES;
 

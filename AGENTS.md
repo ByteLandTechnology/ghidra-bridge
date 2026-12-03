@@ -31,6 +31,8 @@ The build defines 8 Java subprojects under `modules/`:
 Follow these repository rules when you change code:
 - **Ghidra API boundary**: Only `modules/adapter` and `modules/launcher` can import `ghidra.*` packages (`verifyArchitecture` enforces this rule).
 - **Generated contracts**: Do not edit `docs/api.md`, `docs/asyncapi.yaml`, or `docs/mcp-tools.json` by hand. Run `./gradlew generateApiContracts` (or `.\gradlew.bat generateApiContracts` on Windows) after public interface changes.
+- **Line endings**: Keep LF line endings on text files, contracts, and shell scripts. Keep CRLF line endings on `gradlew.bat`.
+- **Formatting**: Format Java files with `google-java-format` (2-space indentation), and keep each Java line at 100 characters or fewer. Format Python files in `tests/` with `ruff` (4-space indentation), and do not put a shebang line in a Python script that is not executable. Do not add external Gradle plugins to `build.gradle` or change `gradle/verification-metadata.xml` for formatting tools.
 - **Repository hygiene**: Do not commit build directories, IDE files, generated scripts (`Bridge.java`, `GhidraMcp.java`), zero-byte files, or duplicate tracked files.
 
 ## GitHub Actions
@@ -45,10 +47,18 @@ Follow these repository rules when you change code:
 ## Commit Messages
 
 - Obey Conventional Commits, such as `fix(wire): reject unknown fields`.
-- Use no more than 72 characters on each line, with spaces and list markers counted.
+- Use no more than 72 characters on each line. Count spaces and list markers in this limit.
 - Use lowercase letters for the type and the scope.
 - Start the summary with an imperative verb in lowercase letters, with no period at the end.
+- The body is optional for a small change that needs no explanation.
+- If you write a body, obey these rules:
+  - Put one blank line between the header and the body.
+  - Write the body as a list with `- ` before each item.
+  - Start each item with a capital letter.
+  - Put each item on one line. Do not put blank lines in the body.
+  - Do not use nested lists.
 - Do not add attribution lines to commit messages or pull request text.
+- Each commit must compile and pass verification.
 
 ## Verification Commands
 
@@ -62,6 +72,22 @@ shellcheck .github/scripts/*.sh
 bash .github/scripts/verify-repository-hygiene.sh
 ```
 
+### Formatting Check (`verify-formatting.sh`)
+
+Format Java and Python changes in place:
+
+```bash
+bash .github/scripts/verify-formatting.sh --fix
+```
+
+Verify `google-java-format`, the 100-character Java line width, `ruff check`, and `ruff format --check`:
+
+```bash
+bash .github/scripts/verify-formatting.sh
+```
+
+By default, the script stores the `google-java-format` JAR in `${XDG_CACHE_HOME:-$HOME/.cache}/ghidra-bridge/google-java-format`. Set `GJF_CACHE_DIR` to use a different cache directory.
+
 ### Architecture Check (`verifyArchitecture`)
 
 Check module import boundaries without a Ghidra installation:
@@ -69,7 +95,6 @@ Check module import boundaries without a Ghidra installation:
 ```bash
 ./gradlew --no-daemon verifyArchitecture
 ```
-
 ### Module Checks and Unit Tests (`check`)
 
 Run JUnit Platform test suites and module checks across all 8 Java subprojects:
@@ -126,21 +151,23 @@ Test runs write failure reports to:
 
 ### Headless Regression Tests
 
-Run the headless function-mutation regression test on Linux or macOS after `buildGhidraScript`, `verify`, or `clean verify`. This script builds its own x86-64 ELF binary without `gcc` or `nm`:
+Run the headless regression tests on Linux or macOS after `buildGhidraScript`, `verify`, or `clean verify`. Each script builds its own x86-64 ELF binary without `gcc` or `nm`:
 
 ```bash
 python3 tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
+python3 tests/list_scopes_and_relations_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
 ```
 
 On Windows in PowerShell:
 
 ```powershell
 python tests/function_mutation_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
+python tests/list_scopes_and_relations_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
 ```
 
 ### Exact Local CI Sequence
 
-Run these six commands in order to match the `lint` and `verify-matrix` jobs in `.github/workflows/ci.yml`. CI runs `./gradlew --no-daemon verify` (`./gradlew.bat --no-daemon verify` on Windows) on a new checkout, and local runs use `clean verify` as documented in `CONTRIBUTING.md`:
+Run these eight commands in order to match the `lint` and `verify-matrix` jobs in `.github/workflows/ci.yml`. CI runs `./gradlew --no-daemon verify` (`./gradlew.bat --no-daemon verify` on Windows) on a new checkout, and local runs use `clean verify` as documented in `CONTRIBUTING.md`:
 
 On Linux and macOS:
 
@@ -148,25 +175,31 @@ On Linux and macOS:
 actionlint
 shellcheck .github/scripts/*.sh
 bash .github/scripts/verify-repository-hygiene.sh
+bash .github/scripts/verify-formatting.sh
 ./gradlew --no-daemon clean verify
 python3 tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
+python3 tests/list_scopes_and_relations_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
 python3 tests/release_archive_reproducibility.py
 ```
 
-On Windows in PowerShell (run `verify-repository-hygiene.sh` in Git Bash):
+On Windows in PowerShell (run `.sh` scripts in Git Bash):
 
 ```powershell
 bash .github/scripts/verify-repository-hygiene.sh
+bash .github/scripts/verify-formatting.sh
 .\gradlew.bat --no-daemon clean verify
 python tests/function_mutation_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
+python tests/list_scopes_and_relations_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
 ```
 
 On Windows in Git Bash:
 
 ```bash
 bash .github/scripts/verify-repository-hygiene.sh
+bash .github/scripts/verify-formatting.sh
 ./gradlew.bat --no-daemon clean verify
 python tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless.bat"
+python tests/list_scopes_and_relations_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless.bat"
 ```
 
 ### Release Archives and Provenance
