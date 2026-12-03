@@ -457,7 +457,7 @@ final class BatchMethod {
           items.stream().anyMatch(item -> item.method().effects().requiresTransaction());
       if (requiresTransaction) {
         return runtime.inTransaction(
-            () -> batchEnvelope(executeAllOrNoneTransactional(items, deadline)));
+            NAME, () -> batchEnvelope(executeAllOrNoneTransactional(items, deadline)));
       }
       return new PendingBatchResponse(
           List.copyOf(executeAllOrNoneItems(items, deadline)), true, maxResponseBytes);
@@ -804,5 +804,9 @@ final class BatchMethod {
         throws Exception;
 
     <T> T inTransaction(TransactionRunner.Operation<T> operation);
+
+    default <T> T inTransaction(String description, TransactionRunner.Operation<T> operation) {
+      return inTransaction(operation);
+    }
   }
 }
