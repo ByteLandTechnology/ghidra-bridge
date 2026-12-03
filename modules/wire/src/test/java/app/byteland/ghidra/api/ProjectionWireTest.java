@@ -151,6 +151,17 @@ class ProjectionWireTest {
                 List.of("address", "mnemonic"),
                 false),
             new Case(
+                "instruction.list",
+                Map.of(
+                    "filter",
+                    Map.of("selector", Map.of("kind", "function", "entry", "0x00101000"))),
+                "mnemonic",
+                "ListingService",
+                "listInstructions",
+                4,
+                List.of("address", "mnemonic"),
+                false),
+            new Case(
                 "flow_override.list",
                 Map.of(
                     "filter",
@@ -697,7 +708,7 @@ class ProjectionWireTest {
     CommentService commentService =
         proxy(CommentService.class, ProjectionWireTest::invokeDefaultOrFail);
     ReferenceService referenceService =
-        (from, to, type, dir, limit, cursor) -> Page.of(List.of(), limit, null);
+        (from, to, type, dir, scope, scanOpts, limit, cursor) -> Page.of(List.of(), limit, null);
     MemoryService memoryService =
         proxy(MemoryService.class, ProjectionWireTest::invokeDefaultOrFail);
     AnalysisService analysisService =

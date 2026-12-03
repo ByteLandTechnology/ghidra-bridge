@@ -34,6 +34,7 @@ final class ListingDescriptions {
       Set<String> fields) {
     Instruction instruction = codeUnit instanceof Instruction value ? value : null;
     Data data = codeUnit instanceof Data value ? value : null;
+    Data definedData = kind == CodeUnitResource.Kind.DATA ? data : null;
     return new CodeUnitResource(
         FieldProjections.allows(fields, "address")
             ? AddressUtil.canonicalAddress(codeUnit.getAddress())
@@ -50,6 +51,12 @@ final class ListingDescriptions {
             : null,
         data != null && FieldProjections.allows(fields, "data_type")
             ? GhidraDataTypeReferences.toReference(data.getDataType())
+            : null,
+        definedData != null && FieldProjections.allows(fields, "value")
+            ? String.valueOf(definedData.getValue())
+            : null,
+        definedData != null && FieldProjections.allows(fields, "representation")
+            ? formatScalar(definedData)
             : null);
   }
 

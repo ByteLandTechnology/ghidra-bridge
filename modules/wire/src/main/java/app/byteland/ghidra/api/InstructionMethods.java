@@ -38,26 +38,40 @@ final class InstructionMethods implements ApiMethodProvider {
               ? registry.services().listingService().getInstruction(address)
               : registry.services().listingService().getInstruction(address, projectedFields);
         });
+    Map<String, Object> flowSelector = ApiSchemaCatalog.flowSelector();
     registry.scanList(
         "instruction.list",
-        ApiSchemaCatalog.scanListInput(WireSchema.object(Map.of())),
+        ApiSchemaCatalog.scanListInput(
+            WireSchema.object(ApiSchemaCatalog.props(ApiVocabulary.SELECTOR, flowSelector))),
         ApiSchemaCatalog.instructionFields(),
         List.of(ApiVocabulary.ADDRESS),
-        (request, page, projectedFields) ->
-            projectedFields == null
+        (request, page, projectedFields) -> {
+          Map<String, Object> filter = filter(request);
+          Object rawSelector = filter.get(ApiVocabulary.SELECTOR);
+          AddressScanOptions scan = addressScan(request);
+          if (rawSelector instanceof Map<?, ?>) {
+            FlowOverrideScope scope =
+                flowScope(object(filter, ApiVocabulary.SELECTOR), "/filter/selector");
+            return projectedFields == null
                 ? registry
                     .services()
                     .listingService()
-                    .listInstructions(addressScan(request), page.limit(), page.cursor())
+                    .listInstructions(scope, scan, page.limit(), page.cursor())
                 : registry
                     .services()
                     .listingService()
-                    .listInstructions(
-                        addressScan(request),
-                        page.limit(),
-                        page.cursor(),
-                        projectedFields));
-    Map<String, Object> flowSelector = ApiSchemaCatalog.flowSelector();
+                    .listInstructions(scope, scan, page.limit(), page.cursor(), projectedFields);
+          }
+          return projectedFields == null
+              ? registry
+                  .services()
+                  .listingService()
+                  .listInstructions(scan, page.limit(), page.cursor())
+              : registry
+                  .services()
+                  .listingService()
+                  .listInstructions(scan, page.limit(), page.cursor(), projectedFields);
+        });
     Map<String, Object> flowFilter =
         WireSchema.object(
             ApiSchemaCatalog.props(
@@ -142,7 +156,10 @@ final class InstructionMethods implements ApiMethodProvider {
               .getFlowOverrides(
                   scope,
                   flowOverrides(null, List.of("branch", "call", "call_return", "return")),
-                  new AddressScanOptions(null, null, AddressScanOptions.DEFAULT_TIMEOUT_MS),
+                  new AddressScanOptions(
+                      null,
+                      null,
+                      BatchMethod.clampTimeoutMs(AddressScanOptions.DEFAULT_TIMEOUT_MS)),
                   MAX_LIMIT,
                   null);
         });

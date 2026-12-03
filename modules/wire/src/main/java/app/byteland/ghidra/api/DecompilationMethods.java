@@ -70,7 +70,9 @@ final class DecompilationMethods implements ApiMethodProvider {
                 case "document" -> DecompilationResource.Format.DOCUMENT;
                 default -> DecompilationResource.Format.TEXT;
               };
-          int timeoutMs = integer(request, "timeout_ms", DecompilationService.DEFAULT_TIMEOUT_MS);
+          int timeoutMs =
+              BatchMethod.clampTimeoutMs(
+                  integer(request, "timeout_ms", DecompilationService.DEFAULT_TIMEOUT_MS));
           boolean includeComments = bool(request, "include_comments").orElse(false);
           return projectedFields == null
               ? registry

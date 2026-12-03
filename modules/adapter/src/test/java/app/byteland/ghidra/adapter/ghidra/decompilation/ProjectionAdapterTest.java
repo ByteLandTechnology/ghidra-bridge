@@ -28,6 +28,7 @@ import app.byteland.ghidra.service.globalvariable.GlobalVariableResource;
 import app.byteland.ghidra.service.globalvariable.GlobalVariableService;
 import app.byteland.ghidra.service.listing.CodeUnitResource;
 import app.byteland.ghidra.service.listing.DataUnitResource;
+import app.byteland.ghidra.service.listing.FlowOverrideScope;
 import app.byteland.ghidra.service.listing.InstructionResource;
 import app.byteland.ghidra.service.program.ProgramResource;
 import app.byteland.ghidra.service.symbol.SymbolResource;
@@ -61,6 +62,7 @@ import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
 import ghidra.program.model.listing.FunctionManager;
 import ghidra.program.model.listing.Instruction;
+import ghidra.program.model.listing.InstructionIterator;
 import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.Memory;
@@ -110,6 +112,8 @@ class ProjectionAdapterTest {
 
     Function callee = guardedCallee(calleeEntry, "_ZN3foo6calleeEv");
     Function callee2 = guardedCallee(callee2Entry, "_ZN3foo7callee2Ev");
+    AtomicBoolean allowRootProgram = new AtomicBoolean(false);
+    Program[] programHolder = new Program[1];
 
     Function fn =
         proxy(
@@ -121,8 +125,13 @@ class ProjectionAdapterTest {
                   case "getBody" -> body;
                   case "isExternal", "isThunk" -> false;
                   case "getCalledFunctions" -> Set.of(callee, callee2);
+                  case "getProgram" -> {
+                    if (!allowRootProgram.get()) {
+                      throw new AssertionError("getProgram must be skipped under projection");
+                    }
+                    yield programHolder[0];
+                  }
                   case "getSignature",
-                          "getProgram",
                           "getParentNamespace",
                           "getReturnType",
                           "getReturn",
@@ -171,6 +180,7 @@ class ProjectionAdapterTest {
                           (dp, dm, da) -> defaultValue(dm.getReturnType()));
                   default -> defaultValue(m.getReturnType());
                 });
+    programHolder[0] = program;
 
     FunctionServiceImpl service =
         new FunctionServiceImpl(
@@ -203,6 +213,7 @@ class ProjectionAdapterTest {
     assertEquals("ram:00101000", listed.items().getFirst().entry());
     assertNull(listed.items().getFirst().name());
 
+    allowRootProgram.set(true);
     Page<FunctionCallResource> calleesPage1 =
         service.getCallees("0x00101000", 1, null, Set.of("entry"));
     assertEquals(1, calleesPage1.items().size());
@@ -516,10 +527,12 @@ class ProjectionAdapterTest {
             (p, m, a) ->
                 switch (m.getName()) {
                   case "getInstructionAt" -> addr(0x101000L).equals(a[0]) ? insn : null;
+                  case "getInstructions" -> iteratorProxy(InstructionIterator.class, List.of(insn));
                   case "getCodeUnits" ->
                       iteratorProxy(CodeUnitIterator.class, List.of(guardedData));
                   case "getDefinedData" -> iteratorProxy(DataIterator.class, List.of(guardedData));
-                  case "getDefinedDataAt" -> addr(0x200000L).equals(a[0]) ? guardedData : null;
+                  case "getCodeUnitAt", "getDefinedDataAt" ->
+                      addr(0x200000L).equals(a[0]) ? guardedData : null;
                   case "getFunctionContaining" -> null;
                   default -> defaultValue(m.getReturnType());
                 });
@@ -543,7 +556,19 @@ class ProjectionAdapterTest {
     assertEquals("NOP", projectedInsn.mnemonic());
     assertNull(projectedInsn.bytes());
 
-    // CodeUnitResource never reads value/representation even when only bytes are skipped.
+    Page<InstructionResource> scopedProjectedInsns =
+        listingService.listInstructions(
+            new FlowOverrideScope.AddressScope("0x00101000"),
+            new AddressScanOptions(null, null, 1_000),
+            10,
+            null,
+            Set.of("address", "mnemonic"));
+    assertEquals(1, scopedProjectedInsns.items().size());
+    assertEquals("ram:00101000", scopedProjectedInsns.items().getFirst().address());
+    assertEquals("NOP", scopedProjectedInsns.items().getFirst().mnemonic());
+    assertNull(scopedProjectedInsns.items().getFirst().bytes());
+
+    // CodeUnitResource skips value/representation and bytes when omitted.
     allowValueReads.set(false);
     Page<CodeUnitResource> projectedCu =
         listingService.listCodeUnits(
@@ -554,6 +579,8 @@ class ProjectionAdapterTest {
     assertEquals(CodeUnitResource.Kind.DATA, projectedCu.items().getFirst().kind());
     assertNull(projectedCu.items().getFirst().dataType());
     assertNull(projectedCu.items().getFirst().bytes());
+    assertNull(projectedCu.items().getFirst().value());
+    assertNull(projectedCu.items().getFirst().representation());
 
     // GlobalVariableQueries evaluates name/namespace filters and skips value/representation.
     GlobalVariableServiceImpl gvService = new GlobalVariableServiceImpl(session);
@@ -568,8 +595,16 @@ class ProjectionAdapterTest {
     assertNull(gvPage.items().getFirst().value());
     assertNull(gvPage.items().getFirst().representation());
 
-    // DataUnitResource still returns value/representation when requested and skips bytes.
+    // DataUnitResource and CodeUnitResource return value/representation when requested.
     allowValueReads.set(true);
+    Page<CodeUnitResource> cuWithValue =
+        listingService.listCodeUnits(
+            new AddressScanOptions("0x00200000", "0x00200003", 1_000),
+            10, "data", null, Set.of("address", "value", "representation"));
+    assertEquals("42", cuWithValue.items().getFirst().value());
+    assertEquals("2ah", cuWithValue.items().getFirst().representation());
+    assertNull(cuWithValue.items().getFirst().bytes());
+
     Page<DataUnitResource> dataPage =
         listingService.listDataUnits(
             new AddressScanOptions("0x00200000", "0x00200003", 1_000),
@@ -769,8 +804,7 @@ class ProjectionAdapterTest {
         (p, m, a) ->
             switch (m.getName()) {
               case "getEntryPoint" -> entry;
-              case "getName" -> name;
-              case "getProgram", "getParentNamespace", "getSignature" ->
+              case "getName", "getProgram", "getParentNamespace", "getSignature" ->
                   throw new AssertionError(m.getName() + " must be skipped under projection");
               default -> defaultValue(m.getReturnType());
             });
