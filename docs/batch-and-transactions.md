@@ -1,7 +1,9 @@
 # Batch and Transactions
 
-The `batch.execute` method executes multiple API operations in a single request.
-It accepts a transaction mode and a list of 1 to 1000 items.
+The `batch.query` and `batch.execute` methods execute multiple API operations in a single request.
+`batch.query` accepts only read-only batchable operations.
+`batch.execute` accepts both read-only and mutation batchable operations.
+Each method accepts an optional transaction mode and a list of 1 to 1000 items.
 
 ## Request Structure
 
@@ -58,9 +60,11 @@ Batches cannot nest these operations:
 - `program.save`
 - `analysis.start`
 - `session.shutdown`
+- `batch.query`
 - `batch.execute`
 
 A batch that includes one of these methods fails prevalidation.
+In addition, `batch.query` rejects any mutation method with `code=validation_failed` during prevalidation.
 
 ## Transaction Modes
 
@@ -84,7 +88,7 @@ The caller selects one of two transaction modes.
 
 ## Execution Limits
 
-Each `batch.execute` call enforces response size and runtime limits:
+Each `batch.query` or `batch.execute` call enforces response size and runtime limits:
 - **Response size limit (`8 MiB`)**: The serialized batch envelope cannot exceed `8,388,608` UTF-8 bytes. If a batch exceeds this limit in `per_item` mode, the server stops the rest of the items and returns HTTP status `413` with `code=response_too_large`. In `all_or_none` mode, Ghidra reverts the transaction and returns HTTP status `409` with `code=batch_rolled_back`.
 - **Execution deadline (`60,000 ms`)**: Total batch runtime cannot exceed 60 seconds. Each scan or `decompilation.get` item clamps its `timeout_ms` to the rest of the batch time. If no time remains or a thread interrupt occurs, the server stops execution and returns HTTP status `408` with `code=operation_timed_out`. In `all_or_none` mode, Ghidra reverts earlier mutations.
 
