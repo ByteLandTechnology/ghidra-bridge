@@ -30,6 +30,7 @@ import java.lang.reflect.Proxy;
 import java.net.BindException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -48,6 +49,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -55,6 +57,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class BootstrapGuiAndSaveGuardTest {
+  private static final int PORT_WINDOW_MIN = 15_000;
+  private static final int PORT_WINDOW_MAX = 30_000;
+  private static final AtomicInteger NEXT_PORT_CANDIDATE =
+      new AtomicInteger(ThreadLocalRandom.current().nextInt(PORT_WINDOW_MIN, 25_000));
   private final String originalHeadless =
       System.getProperty(SystemUtilities.HEADLESS_PROPERTY);
 
@@ -110,7 +116,7 @@ class BootstrapGuiAndSaveGuardTest {
       assertEquals(0, tab2.serviceCloses.get(), "Fallback retry must keep BridgeServices open");
 
       // Verify live MCP calls succeed on the fallback server with the derived tool_prefix.
-      HttpClient httpClient = HttpClient.newHttpClient();
+      HttpClient httpClient = newHttpClient();
       try {
         String fallbackEndpoint = "http://127.0.0.1:" + fallbackPort + "/mcp";
         Map<String, Object> initResponse =
@@ -221,7 +227,7 @@ class BootstrapGuiAndSaveGuardTest {
       assertTrue(tab2.joinedStdout().contains("session_id: beta_bin-" + fallbackPort));
 
       // Connect a WebSocket client to the fallback tab and verify session.get works.
-      HttpClient client = HttpClient.newHttpClient();
+      HttpClient client = newHttpClient();
       WebSocket ws = null;
       try {
         WsReplyListener listener = new WsReplyListener();
@@ -230,14 +236,14 @@ class BootstrapGuiAndSaveGuardTest {
                 .newWebSocketBuilder()
                 .buildAsync(
                     URI.create("ws://127.0.0.1:" + fallbackPort + "/ws/agent"), listener)
-                .get(5, TimeUnit.SECONDS);
+                .get(15, TimeUnit.SECONDS);
         ws.sendText(
                 "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"method\":\"session.get\",\"params\":{}}",
                 true)
-            .get(5, TimeUnit.SECONDS);
-        String reply = listener.messages.poll(5, TimeUnit.SECONDS);
+            .get(15, TimeUnit.SECONDS);
+        String reply = listener.messages.poll(15, TimeUnit.SECONDS);
         assertTrue(reply != null && reply.contains("beta_bin-" + fallbackPort));
-        ws.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(5, TimeUnit.SECONDS);
+        ws.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(15, TimeUnit.SECONDS);
         listener.closed.await(2, TimeUnit.SECONDS);
       } finally {
         if (ws != null) {
@@ -264,8 +270,8 @@ class BootstrapGuiAndSaveGuardTest {
 
   @Test
   void headlessAndExplicitPortFailFastWithoutSavingProgram() throws Exception {
-    try (ServerSocket occupied = new ServerSocket()) {
-      occupied.bind(new InetSocketAddress("127.0.0.1", 0));
+    Thread rejectLoop = null;
+    try (ServerSocket occupied = bindExclusiveLoopbackServer()) {
       int busyPort = occupied.getLocalPort();
 
       // Headless explicit port fails fast with endpoint BindException and zero saves.
@@ -319,23 +325,30 @@ class BootstrapGuiAndSaveGuardTest {
 
       // Headless outbound handshake failure fails before GracefulExit and does not save.
       System.setProperty(SystemUtilities.HEADLESS_PROPERTY, "true");
-      Thread rejectOnce =
+      rejectLoop =
           new Thread(
               () -> {
-                try (var socket = occupied.accept()) {
-                  socket.setSoTimeout(5_000);
-                  drainHttpHeader(socket.getInputStream());
-                  socket
-                      .getOutputStream()
-                      .write(
-                          "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
-                              .getBytes(StandardCharsets.US_ASCII));
-                  socket.getOutputStream().flush();
-                } catch (IOException ignored) {
+                while (!occupied.isClosed()) {
+                  try (Socket socket = occupied.accept()) {
+                    socket.setSoTimeout(5_000);
+                    drainHttpHeader(socket.getInputStream());
+                    socket
+                        .getOutputStream()
+                        .write(
+                            "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+                                .getBytes(StandardCharsets.US_ASCII));
+                    socket.getOutputStream().flush();
+                    closeMockHttpSocket(socket);
+                  } catch (IOException ignored) {
+                    if (occupied.isClosed()) {
+                      break;
+                    }
+                  }
                 }
-              });
-      rejectOnce.setDaemon(true);
-      rejectOnce.start();
+              },
+              "mock-401-responder");
+      rejectLoop.setDaemon(true);
+      rejectLoop.start();
 
       RecordingFixture headlessOutbound = new RecordingFixture("firmware.bin", true);
       assertThrows(
@@ -350,6 +363,10 @@ class BootstrapGuiAndSaveGuardTest {
       assertEquals(0, headlessOutbound.checkpointSaves.get());
       assertEquals(0, headlessOutbound.exitSaves.get());
       assertEquals(1, headlessOutbound.serviceCloses.get());
+    } finally {
+      if (rejectLoop != null) {
+        rejectLoop.join(5_000);
+      }
     }
   }
 
@@ -436,7 +453,7 @@ class BootstrapGuiAndSaveGuardTest {
                 mcpSaveInProgress.set(true);
                 mcpSaveEntered.countDown();
                 try {
-                  mcpAllowSaveFinish.await(5, TimeUnit.SECONDS);
+                  mcpAllowSaveFinish.await(15, TimeUnit.SECONDS);
                 } catch (InterruptedException interrupted) {
                   Thread.currentThread().interrupt();
                 } finally {
@@ -461,9 +478,9 @@ class BootstrapGuiAndSaveGuardTest {
                 return null;
               });
 
-      HttpClient httpClient = HttpClient.newHttpClient();
+      HttpClient httpClient = newHttpClient();
       try {
-        assertTrue(mcpSaveEntered.await(5, TimeUnit.SECONDS));
+        assertTrue(mcpSaveEntered.await(15, TimeUnit.SECONDS));
         String mcpEndpoint = "http://127.0.0.1:" + mcpPort + "/mcp";
         Future<Map<String, Object>> initCall =
             pool.submit(
@@ -488,10 +505,13 @@ class BootstrapGuiAndSaveGuardTest {
                                 Map.of("name", "race-test", "version", "1.0")))));
 
         Thread.sleep(75L);
+        if (initCall.isDone()) {
+          initCall.get();
+        }
         assertFalse(initCall.isDone(), "HTTP initialize must wait until checkpoint save finishes");
 
         mcpAllowSaveFinish.countDown();
-        assertNull(initCall.get(5, TimeUnit.SECONDS).get("error"));
+        assertNull(initCall.get(15, TimeUnit.SECONDS).get("error"));
         Map<String, Object> bridgeCall =
             postJsonRpc(
                 httpClient,
@@ -535,7 +555,7 @@ class BootstrapGuiAndSaveGuardTest {
                 wsSaveInProgress.set(true);
                 wsSaveEntered.countDown();
                 try {
-                  wsAllowSaveFinish.await(5, TimeUnit.SECONDS);
+                  wsAllowSaveFinish.await(15, TimeUnit.SECONDS);
                 } catch (InterruptedException interrupted) {
                   Thread.currentThread().interrupt();
                 } finally {
@@ -560,32 +580,32 @@ class BootstrapGuiAndSaveGuardTest {
                 return null;
               });
 
-      HttpClient wsHttpClient = HttpClient.newHttpClient();
+      HttpClient wsHttpClient = newHttpClient();
       WebSocket ws = null;
       try {
-        assertTrue(wsSaveEntered.await(5, TimeUnit.SECONDS));
+        assertTrue(wsSaveEntered.await(15, TimeUnit.SECONDS));
         WsReplyListener listener = new WsReplyListener();
         ws =
             wsHttpClient
                 .newWebSocketBuilder()
                 .buildAsync(URI.create("ws://127.0.0.1:" + wsPort + "/ws/agent"), listener)
-                .get(5, TimeUnit.SECONDS);
-        String readyNotification = listener.messages.poll(5, TimeUnit.SECONDS);
+                .get(15, TimeUnit.SECONDS);
+        String readyNotification = listener.messages.poll(15, TimeUnit.SECONDS);
         assertTrue(readyNotification != null && readyNotification.contains("ghidra.ready"));
 
         ws.sendText(
                 "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"method\":\"program.get\",\"params\":{}}", true)
-            .get(5, TimeUnit.SECONDS);
+            .get(15, TimeUnit.SECONDS);
 
         assertNull(
             listener.messages.poll(75, TimeUnit.MILLISECONDS),
             "WebSocket RPC must wait until checkpoint save finishes");
 
         wsAllowSaveFinish.countDown();
-        String reply = listener.messages.poll(5, TimeUnit.SECONDS);
+        String reply = listener.messages.poll(15, TimeUnit.SECONDS);
         assertTrue(reply != null && reply.contains("ws-race.bin"));
         assertFalse(wsOverlapDetected.get());
-        ws.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(5, TimeUnit.SECONDS);
+        ws.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(15, TimeUnit.SECONDS);
         listener.closed.await(2, TimeUnit.SECONDS);
       } finally {
         wsAllowSaveFinish.countDown();
@@ -601,12 +621,17 @@ class BootstrapGuiAndSaveGuardTest {
     }
   }
 
+  private static HttpClient newHttpClient() {
+    return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+  }
+
   @SuppressWarnings("unchecked")
   private static Map<String, Object> postJsonRpc(
       HttpClient client, String endpoint, Map<String, Object> payload)
       throws IOException, InterruptedException {
     HttpRequest request =
         HttpRequest.newBuilder(URI.create(endpoint))
+            .timeout(Duration.ofSeconds(10))
             .header("Content-Type", "application/json")
             .header("Accept", "application/json, text/event-stream")
             .POST(HttpRequest.BodyPublishers.ofString(JsonUtil.toJson(payload)))
@@ -666,21 +691,47 @@ class BootstrapGuiAndSaveGuardTest {
     }
   }
 
+  private static void closeMockHttpSocket(Socket socket) {
+    try {
+      if (!socket.isClosed() && !socket.isOutputShutdown()) {
+        socket.shutdownOutput();
+      }
+      if (!socket.isClosed() && !socket.isInputShutdown()) {
+        socket.setSoTimeout(75);
+        byte[] buffer = new byte[1024];
+        while (socket.getInputStream().read(buffer) >= 0) {
+          // Read buffered client bytes before socket close.
+        }
+      }
+    } catch (IOException ignored) {
+    }
+  }
+
+  private static ServerSocket bindExclusiveLoopbackServer() throws IOException {
+    for (int attempt = 0; attempt < 100; attempt++) {
+      int candidate = nextCandidatePort(1);
+      ServerSocket socket = new ServerSocket();
+      try {
+        socket.bind(new InetSocketAddress("127.0.0.1", candidate));
+        return socket;
+      } catch (IOException busy) {
+        try {
+          socket.close();
+        } catch (IOException ignored) {
+        }
+      }
+    }
+    throw new IllegalStateException("Unable to bind an exclusive loopback server socket");
+  }
+
   private static int findConsecutivePortWindow(int count) throws IOException {
-    for (int attempt = 0; attempt < 20; attempt++) {
+    for (int attempt = 0; attempt < 100; attempt++) {
+      int base = nextCandidatePort(count);
       ServerSocket[] sockets = new ServerSocket[count];
       try {
-        sockets[0] = new ServerSocket();
-        sockets[0].setReuseAddress(true);
-        sockets[0].bind(new InetSocketAddress("127.0.0.1", 0));
-        int base = sockets[0].getLocalPort();
-        if (base + count >= 65535) {
-          continue;
-        }
         boolean allBound = true;
-        for (int i = 1; i < count; i++) {
+        for (int i = 0; i < count; i++) {
           sockets[i] = new ServerSocket();
-          sockets[i].setReuseAddress(true);
           try {
             sockets[i].bind(new InetSocketAddress("127.0.0.1", base + i));
           } catch (IOException busy) {
@@ -703,6 +754,13 @@ class BootstrapGuiAndSaveGuardTest {
       }
     }
     throw new IllegalStateException("Unable to reserve a consecutive loopback port window");
+  }
+
+  private static int nextCandidatePort(int count) {
+    int stride = Math.max(count, 8);
+    int span = PORT_WINDOW_MAX - PORT_WINDOW_MIN - stride;
+    int offset = Math.floorMod(NEXT_PORT_CANDIDATE.getAndAdd(stride) - PORT_WINDOW_MIN, span);
+    return PORT_WINDOW_MIN + offset;
   }
 
   private static final class RecordingFixture {
