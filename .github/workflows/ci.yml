@@ -96,6 +96,7 @@ jobs:
         run: |
           ${{ runner.os == 'Windows' && 'python' || 'python3' }} tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/${{ runner.os == 'Windows' && 'analyzeHeadless.bat' || 'analyzeHeadless' }}"
           ${{ runner.os == 'Windows' && 'python' || 'python3' }} tests/c_declaration_regression.py "$GHIDRA_INSTALL_DIR/support/${{ runner.os == 'Windows' && 'analyzeHeadless.bat' || 'analyzeHeadless' }}"
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} tests/list_scopes_and_relations_regression.py "$GHIDRA_INSTALL_DIR/support/${{ runner.os == 'Windows' && 'analyzeHeadless.bat' || 'analyzeHeadless' }}"
 
       - name: Test release archive reproducibility
         if: matrix.os == 'ubuntu-24.04'
