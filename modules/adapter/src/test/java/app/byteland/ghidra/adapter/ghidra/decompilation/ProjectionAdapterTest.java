@@ -187,12 +187,13 @@ class ProjectionAdapterTest {
             new GhidraSession(new StubScript(program), new QuerySnapshotCache(), () -> false));
 
     FunctionResource projected =
-        service.getFunction("0x00101000", Set.of(), Set.of("entry", "body.start"));
+        service.getFunction("0x00101000", Set.of("locals"), Set.of("entry", "body.start"));
     assertEquals("ram:00101000", projected.entry());
     assertEquals("ram:00101000", projected.body().start());
     assertNull(projected.body().end());
     assertNull(projected.name());
     assertNull(projected.signature());
+    assertNull(projected.localVariables());
     assertNull(projected.demangledName());
 
     Page<FunctionResource> listed =
@@ -685,6 +686,10 @@ class ProjectionAdapterTest {
           public ClangTokenGroup getCCodeMarkup() {
             throw new AssertionError("getCCodeMarkup must be skipped when tokens/c/lines omitted");
           }
+          @Override
+          public ghidra.program.model.pcode.HighFunction getHighFunction() {
+            throw new AssertionError("getHighFunction must be skipped when locals/lines omitted");
+          }
         };
     DecompInterface fakeDecomp =
         new DecompInterface() {
@@ -741,12 +746,14 @@ class ProjectionAdapterTest {
     assertEquals("ram:00101000", doc.entry());
     assertEquals("", doc.c());
     assertEquals(List.of(), doc.lines());
+    assertNull(doc.localVariables());
 
     DecompilationResource tok =
         service.decompileFunction(
             "0x00101000", DecompilationResource.Format.TOKENS, 1_000, false,
             Set.of("entry", "completed"));
     assertEquals(List.of(), tok.tokens());
+    assertNull(tok.localVariables());
 
     ClangTokenGroup group = new ClangTokenGroup(null);
     group.AddTokenGroup(new ClangSyntaxToken(group, "return 0;"));

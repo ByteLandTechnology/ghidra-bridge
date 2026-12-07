@@ -332,6 +332,21 @@ class ProjectionWireTest {
         fnDot);
 
     lastCall.set(null);
+    Map<String, Object> decompLocals =
+        (Map<String, Object>)
+            registry.dispatch(
+                "decompilation.get",
+                Map.of(
+                    "selector",
+                    Map.of("entry", "0x00101000"),
+                    "projection",
+                    Map.of("fields", List.of("local_variables.name"))));
+    assertEquals(List.of("entry", "local_variables.name"), List.copyOf(lastCall.get().fields()));
+    assertEquals(
+        Map.of("entry", "0x00101000", "local_variables", List.of(Map.of("name", "local_0"))),
+        decompLocals);
+
+    lastCall.set(null);
     registry.dispatch(
         "function.list",
         Map.of("projection", Map.of("fields", List.of("body.start"))));
@@ -642,6 +657,9 @@ class ProjectionWireTest {
                   "",
                   null,
                   null,
+                  List.of(
+                      new FunctionResource.LocalVariableResource(
+                          "local_0", null, new VariableStorageReference.Register("RAX"))),
                   null,
                   null,
                   List.of());

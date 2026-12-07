@@ -4,26 +4,50 @@ import app.byteland.ghidra.adapter.ghidra.AddressUtil;
 import app.byteland.ghidra.adapter.ghidra.CppSymbolNames;
 import app.byteland.ghidra.adapter.ghidra.FieldProjections;
 import app.byteland.ghidra.adapter.ghidra.GhidraDataTypeReferences;
+import app.byteland.ghidra.service.datatype.DataTypeReference;
 import app.byteland.ghidra.service.function.FunctionResource;
 import app.byteland.ghidra.service.function.VariableStorageReference;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.data.DataType;
+import ghidra.program.model.data.Undefined;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Parameter;
 import ghidra.program.model.listing.Variable;
 import ghidra.program.model.listing.VariableStorage;
+import ghidra.program.model.pcode.DynamicEntry;
+import ghidra.program.model.pcode.HighFunction;
+import ghidra.program.model.pcode.HighFunctionDBUtil;
+import ghidra.program.model.pcode.HighSymbol;
+import ghidra.program.model.pcode.HighVariable;
+import ghidra.program.model.pcode.LocalSymbolMap;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
-final class FunctionDescriptions {
+/** Converts Ghidra {@link Function} and {@link HighFunction} state into domain resources. */
+public final class FunctionDescriptions {
   private FunctionDescriptions() {}
 
   static FunctionResource describe(Function function, Set<String> includes) {
-    return describe(function, includes, null);
+    return describe(function, includes, null, null);
+  }
+
+  static FunctionResource describe(
+      Function function, Set<String> includes, HighFunction highFunction) {
+    return describe(function, includes, highFunction, null);
   }
 
   static FunctionResource describe(Function function, Set<String> includes, Set<String> fields) {
+    return describe(function, includes, null, fields);
+  }
+
+  static FunctionResource describe(
+      Function function, Set<String> includes, HighFunction highFunction, Set<String> fields) {
     boolean needEntry = FieldProjections.allows(fields, "entry");
     boolean needName = FieldProjections.allows(fields, "name");
     boolean needDemangled = FieldProjections.allows(fields, "demangled_name");
@@ -58,7 +82,7 @@ final class FunctionDescriptions {
             ? describeParameters(function, fields)
             : null,
         includes.contains("locals") && FieldProjections.allows(fields, "local_variables")
-            ? describeLocalVariables(function, fields)
+            ? describeLocalVariables(function, highFunction, fields)
             : null,
         FieldProjections.allows(fields, "comment") ? function.getComment() : null,
         FieldProjections.allows(fields, "is_inline") && function.isInline(),
@@ -126,26 +150,124 @@ final class FunctionDescriptions {
   }
 
   static List<FunctionResource.LocalVariableResource> describeLocalVariables(Function function) {
-    return describeLocalVariables(function, null);
+    return describeLocalVariables(function, null, null);
   }
 
   static List<FunctionResource.LocalVariableResource> describeLocalVariables(
       Function function, Set<String> fields) {
+    return describeLocalVariables(function, null, fields);
+  }
+
+  /** Merges committed Function DB locals with uncommitted non-parameter {@link HighSymbol}s. */
+  public static List<FunctionResource.LocalVariableResource> describeLocalVariables(
+      Function function, HighFunction highFunction) {
+    return describeLocalVariables(function, highFunction, null);
+  }
+
+  /** Merges Function DB locals with non-parameter {@link HighSymbol}s for selected fields. */
+  public static List<FunctionResource.LocalVariableResource> describeLocalVariables(
+      Function function, HighFunction highFunction, Set<String> fields) {
+    boolean needName = FieldProjections.allowsSubfield(fields, "local_variables", "name");
+    boolean needDataType =
+        FieldProjections.allowsSubfield(fields, "local_variables", "data_type");
+    boolean needStorage = FieldProjections.allowsSubfield(fields, "local_variables", "storage");
     List<FunctionResource.LocalVariableResource> items = new ArrayList<>();
+    Map<String, HighSymbol> highByName = new HashMap<>();
+    List<HighSymbol> extraHighSymbols = new ArrayList<>();
+    if (highFunction != null && highFunction.getLocalSymbolMap() != null) {
+      LocalSymbolMap symbolMap = highFunction.getLocalSymbolMap();
+      Iterator<HighSymbol> iterator = symbolMap.getSymbols();
+      while (iterator.hasNext()) {
+        HighSymbol symbol = iterator.next();
+        if (symbol == null || symbol.isParameter() || symbol.isGlobal()) {
+          continue;
+        }
+        String name = symbol.getName();
+        if (name == null || name.isBlank()) {
+          continue;
+        }
+        highByName.putIfAbsent(name, symbol);
+        if (symbol.getSymbol() == null && HighFunctionDBUtil.getFunctionVariable(symbol) == null) {
+          extraHighSymbols.add(symbol);
+        }
+      }
+    }
+
+    boolean trackDeduplication = !extraHighSymbols.isEmpty();
+    boolean resolveHighTypes = needDataType && !highByName.isEmpty();
+    Set<String> seenNames = trackDeduplication ? new HashSet<>() : Set.of();
+    Set<String> seenKeys = trackDeduplication ? new HashSet<>() : Set.of();
     for (Variable variable : function.getLocalVariables()) {
+      String name =
+          needName || trackDeduplication || resolveHighTypes ? variable.getName() : null;
+      VariableStorage storage =
+          needStorage || trackDeduplication ? variable.getVariableStorage() : null;
+      String serialization =
+          needStorage || trackDeduplication ? storage.getSerializationString() : null;
+      if (trackDeduplication) {
+        seenNames.add(name);
+        seenKeys.add(serialization + "\0" + name);
+      }
+      DataTypeReference dataTypeRef = null;
+      if (needDataType) {
+        DataType dataType = variable.getDataType();
+        HighSymbol mapped = resolveHighTypes ? highByName.get(name) : null;
+        if (mapped != null
+            && Undefined.isUndefined(dataType)
+            && !mapped.isTypeLocked()
+            && mapped.getDataType() != null) {
+          dataType = mapped.getDataType();
+        }
+        dataTypeRef = GhidraDataTypeReferences.toReference(dataType);
+      }
       items.add(
           new FunctionResource.LocalVariableResource(
-              FieldProjections.allowsSubfield(fields, "local_variables", "name")
-                  ? variable.getName()
-                  : null,
-              FieldProjections.allowsSubfield(fields, "local_variables", "data_type")
-                  ? GhidraDataTypeReferences.toReference(variable.getDataType())
-                  : null,
-              FieldProjections.allowsSubfield(fields, "local_variables", "storage")
-                  ? describeStorage(variable.getVariableStorage())
-                  : null));
+              needName ? name : null,
+              dataTypeRef,
+              needStorage ? VariableStorageReference.serialization(serialization) : null));
+    }
+
+    for (HighSymbol symbol : extraHighSymbols) {
+      String name = symbol.getName();
+      VariableStorage storage = effectiveStorage(symbol);
+      if (storage == null || storage.isBadStorage() || storage.isUnassignedStorage()) {
+        continue;
+      }
+      DataType dataType = symbol.getDataType();
+      if (dataType == null) {
+        continue;
+      }
+      String serialization = storage.getSerializationString();
+      String key = serialization + "\0" + name;
+      if (seenNames.contains(name) || !seenKeys.add(key)) {
+        continue;
+      }
+      items.add(
+          new FunctionResource.LocalVariableResource(
+              needName ? name : null,
+              needDataType ? GhidraDataTypeReferences.toReference(dataType) : null,
+              needStorage ? VariableStorageReference.serialization(serialization) : null));
     }
     return List.copyOf(items);
+  }
+
+  /** Returns the canonical {@link VariableStorage} used by Ghidra for {@code symbol}. */
+  public static VariableStorage effectiveStorage(HighSymbol symbol) {
+    if (symbol == null || symbol.getFirstWholeMap() == null) {
+      return null;
+    }
+    VariableStorage storage = symbol.getStorage();
+    if (storage == null) {
+      return null;
+    }
+    HighVariable highVariable = symbol.getHighVariable();
+    if (!storage.isHashStorage()
+        && highVariable != null
+        && highVariable.requiresDynamicStorage()
+        && highVariable.getRepresentative() != null) {
+      return DynamicEntry.build(highVariable.getRepresentative()).getStorage();
+    }
+    return storage;
   }
 
   private static VariableStorageReference describeStorage(VariableStorage storage) {
