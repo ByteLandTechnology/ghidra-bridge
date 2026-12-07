@@ -73,16 +73,37 @@ Gradle 按以下优先级解析 Ghidra 安装路径：
 
 ## 质量检查
 
-在提交代码更改之前，必须运行本地检查与全量验证套件：
+CI 在 Linux、macOS 和 Windows 的 x86-64 与 ARM64 架构上运行验证。
+在本地克隆仓库后安装一次 `pre-commit` 与 `commit-msg` Git 钩子：
 
 ```bash
+pre-commit install --install-hooks
+```
+
+在提交代码更改之前，请运行本地检查、仓库卫生检查与验证套件。
+
+在 Linux 和 macOS 上：
+
+```bash
+pre-commit run --all-files
 actionlint
 shellcheck .github/scripts/*.sh
 bash .github/scripts/verify-repository-hygiene.sh
 ./gradlew --no-daemon clean verify
+python3 tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
+python3 tests/release_archive_reproducibility.py
 ```
 
-在 Linux x86-64 环境中，CI 还会在 `clean verify` 之后运行 `python3 tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"`。
+在 Windows PowerShell 中（请在 Git Bash 中运行仓库卫生脚本）：
+
+```powershell
+pre-commit run --all-files
+bash .github/scripts/verify-repository-hygiene.sh
+.\gradlew.bat --no-daemon clean verify
+python tests/function_mutation_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
+```
+
+请遵守 [AGENTS.md](../../AGENTS.md) 中的仓库规则与[提交消息规则](../../AGENTS.md#commit-messages)。
 
 如需在不安装 Ghidra 的环境中单独检查模块导入边界，请运行：
 
@@ -90,15 +111,17 @@ bash .github/scripts/verify-repository-hygiene.sh
 ./gradlew --no-daemon verifyArchitecture
 ```
 
-验证套件执行以下检查：
-- **工作流与脚本检查**：`actionlint` 与 `shellcheck` 校验 GitHub Actions 工作流、复合操作和 Shell 脚本。
-- **仓库卫生**：`verify-repository-hygiene.sh` 检查跟踪文件、重复文件、仓库链接与 MCP 工具名。
+验证任务执行以下检查：
+- **工作流与脚本检查**：`actionlint` 与 `shellcheck` 检查 GitHub Actions 工作流、复合操作和 Shell 脚本。
+- **仓库卫生**：`pre-commit` 与 `verify-repository-hygiene.sh` 检查跟踪文件、空文件、重复文件、生成产物、`docs/api.md` 方法数量、GitHub Actions 提交 SHA 固定、仓库链接与 MCP 工具名。
+- **提交消息**：`commit-msg` 钩子与拉取请求检查校验 Conventional Commit 标题、作用域、72 字符行宽以及 `- ` 列表正文。
 - **单元测试**：`check` 运行所有 Java 模块的 JUnit 测试。
 - **架构隔离**：`verifyArchitecture` 确保仅 adapter 和 launcher 允许导入 Ghidra 类。
 - **契约一致性**：`verifyApiContracts` 确保文档契约与代码完全一致。
 - **MCP 文档一致性**：`verifyMcpDocumentation` 检查 `docs/mcp-tools.json`、九份多语言文档与 MCP Javadoc。
 - **生成脚本编译**：`compileGeneratedScripts` 确保生成的启动脚本编译通过。
 - **分发产物**：`verifyDistribution` 校验 `build/ghidra-script/` 的内容。
+- **无头回归测试**：`function_mutation_regression.py` 在无头 Ghidra 中验证函数修改操作。
 
 ## 版本发布
 
