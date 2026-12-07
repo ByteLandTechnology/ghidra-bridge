@@ -44,8 +44,7 @@ final class FunctionLocalVariableMutations {
     HighSymbol highSymbol =
         FunctionVariableMutationSupport.requireHighLocalSymbol(
             highFunction, variableName, parsedStorage);
-    String targetName =
-        newName != null && !newName.isBlank() ? newName : highSymbol.getName();
+    String targetName = newName != null && !newName.isBlank() ? newName : highSymbol.getName();
     DataType targetDataType =
         newDataType == null
             ? null

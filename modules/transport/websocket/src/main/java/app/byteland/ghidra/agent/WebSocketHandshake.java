@@ -214,11 +214,9 @@ final class WebSocketHandshake {
         InputStream input = socket.getInputStream();
         byte[] discard = new byte[4096];
         int drained = 0;
-        long deadlineNanos =
-            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(drainTimeoutMillis);
+        long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(drainTimeoutMillis);
         while (drained < maxDrainBytes) {
-          long remainingMillis =
-              TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+          long remainingMillis = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
           if (remainingMillis <= 0) {
             break;
           }
@@ -370,8 +368,7 @@ final class WebSocketHandshake {
   }
 
   static final class HttpHandshakeException extends RuntimeException {
-    @Serial
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
     private final int statusCode;
     private final String reasonPhrase;
 

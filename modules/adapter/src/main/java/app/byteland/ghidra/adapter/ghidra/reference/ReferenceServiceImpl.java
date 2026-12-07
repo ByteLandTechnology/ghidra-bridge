@@ -25,7 +25,6 @@ public final class ReferenceServiceImpl implements ReferenceService {
       AddressScanOptions scan,
       int limit,
       String cursor) {
-    return listQueries.listReferences(
-        fromRaw, toRaw, type, direction, scope, scan, limit, cursor);
+    return listQueries.listReferences(fromRaw, toRaw, type, direction, scope, scan, limit, cursor);
   }
 }

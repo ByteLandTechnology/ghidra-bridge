@@ -181,7 +181,8 @@ class AgentMessageHandlerLimitTest {
       assertFalse(disconnected.get());
       assertRpcResponseTooLarge(sentMessages.get(1), "comment-1");
 
-      // Oversized error details and unserializable error details both return bounded JSON-RPC errors.
+      // Oversized error details and unserializable error details both return bounded JSON-RPC
+      // errors.
       MemoryService failingDetailsMemory =
           proxy(
               MemoryService.class,

@@ -151,8 +151,7 @@ final class StructMutations {
     }
 
     @Override
-    public void addField(
-        int index, Integer offset, CompositeFieldMutations.Replacement field) {
+    public void addField(int index, Integer offset, CompositeFieldMutations.Replacement field) {
       if (offset == null) {
         append(field.dataType(), field.length(), field.name(), field.comment(), index);
       } else {
@@ -217,11 +216,7 @@ final class StructMutations {
       if (composite.isPackingEnabled()) {
         validateEndOffset(offset, length, PATCH_UPDATE_FIELDS_TARGET);
         composite.replace(
-            ordinal,
-            replacement.dataType(),
-            length,
-            replacement.name(),
-            replacement.comment());
+            ordinal, replacement.dataType(), length, replacement.name(), replacement.comment());
         if (currentByteLength(composite) > DataTypeService.MAX_STRUCT_SIZE) {
           throw new DataTypeMutationValidationException(
               PATCH_UPDATE_FIELDS_TARGET,
@@ -232,14 +227,9 @@ final class StructMutations {
       length = effectiveComponentLength(composite, replacement.dataType(), replacement.length());
       validateEndOffset(offset, length, PATCH_UPDATE_FIELDS_TARGET);
       ensureUnpackedRangeAvailable(composite, offset, length, ordinal, PATCH_UPDATE_FIELDS_TARGET);
-      ensureUnpackedCapacity(
-          composite, offset, Math.max(length, 1), PATCH_UPDATE_FIELDS_TARGET);
+      ensureUnpackedCapacity(composite, offset, Math.max(length, 1), PATCH_UPDATE_FIELDS_TARGET);
       composite.replace(
-          ordinal,
-          replacement.dataType(),
-          length,
-          replacement.name(),
-          replacement.comment());
+          ordinal, replacement.dataType(), length, replacement.name(), replacement.comment());
     }
   }
 }

@@ -62,9 +62,7 @@ final class CppSymbolPrewarmer {
       }
       Program program = session.peekCurrentProgramOrNull();
       String programName =
-          program == null || Proxy.isProxyClass(program.getClass())
-              ? "session"
-              : program.getName();
+          program == null || Proxy.isProxyClass(program.getClass()) ? "session" : program.getName();
       if (programName == null || programName.isBlank()) {
         programName = "session";
       }
@@ -72,12 +70,11 @@ final class CppSymbolPrewarmer {
       started = true;
       active = program != null && !Proxy.isProxyClass(program.getClass());
       executor =
-          Executors.newSingleThreadExecutor(
-              runnable -> {
-                Thread thread = new Thread(runnable, "ghidra-cpp-index-" + threadSuffix);
-                thread.setDaemon(true);
-                return thread;
-              });
+          Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "ghidra-cpp-index-" + threadSuffix);
+            thread.setDaemon(true);
+            return thread;
+          });
       future = executor.submit(this::runLoop);
     }
   }
@@ -279,8 +276,7 @@ final class CppSymbolPrewarmer {
               resyncNeeded = true;
             } else {
               targetMod = program.getModificationNumber();
-              symbolsAlreadySynced =
-                  hasSyncedModification && syncedModificationNumber == targetMod;
+              symbolsAlreadySynced = hasSyncedModification && syncedModificationNumber == targetMod;
             }
           }
         }
@@ -351,7 +347,9 @@ final class CppSymbolPrewarmer {
           return;
         }
         if (!owner.prewarmSample(program, sample.name(), sample.address())) {
-          if (owner.programEpoch() == passProgramEpoch && !closed && !Thread.currentThread().isInterrupted()) {
+          if (owner.programEpoch() == passProgramEpoch
+              && !closed
+              && !Thread.currentThread().isInterrupted()) {
             markAtCapacity();
           }
           return;
@@ -394,8 +392,7 @@ final class CppSymbolPrewarmer {
           && program.getModificationNumber() == targetMod) {
         hasSyncedModification = true;
         syncedModificationNumber = targetMod;
-        snapshotSkippedForSyncedMod =
-            snapshotOutcome == SymbolTableSnapshot.Outcome.SKIPPED;
+        snapshotSkippedForSyncedMod = snapshotOutcome == SymbolTableSnapshot.Outcome.SKIPPED;
         fastSyncedMod = targetMod;
         active = false;
         stateLock.notifyAll();
@@ -443,9 +440,7 @@ final class CppSymbolPrewarmer {
         }
         cursor.lastName = name;
         scannedSteps++;
-        if (CppSymbolNames.isMangled(name)
-            && !cache.contains(name)
-            && seenInBatch.add(name)) {
+        if (CppSymbolNames.isMangled(name) && !cache.contains(name) && seenInBatch.add(name)) {
           samples.add(new SymbolSample(name, symbol.getAddress()));
           if (samples.size() >= config.batchSize()) {
             exhaustedPrefix = false;

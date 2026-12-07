@@ -35,9 +35,7 @@ public final class FunctionServiceImpl implements FunctionService {
   private final FunctionMutations.ParameterDataTypeResolver dataTypeResolver;
 
   public FunctionServiceImpl(GhidraSession context) {
-    this(
-        Objects.requireNonNull(context, "context"),
-        DecompilerPool.forSession(context));
+    this(Objects.requireNonNull(context, "context"), DecompilerPool.forSession(context));
   }
 
   public FunctionServiceImpl(GhidraSession context, DecompilerPool decompilerPool) {

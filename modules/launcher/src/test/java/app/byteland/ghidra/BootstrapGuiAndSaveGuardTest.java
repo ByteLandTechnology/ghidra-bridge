@@ -55,8 +55,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class BootstrapGuiAndSaveGuardTest {
-  private final String originalHeadless =
-      System.getProperty(SystemUtilities.HEADLESS_PROPERTY);
+  private final String originalHeadless = System.getProperty(SystemUtilities.HEADLESS_PROPERTY);
 
   @AfterEach
   void restoreHeadlessProperty() {
@@ -78,28 +77,25 @@ class BootstrapGuiAndSaveGuardTest {
     ExecutorService pool = Executors.newFixedThreadPool(2);
     try {
       Future<?> firstRun =
-          pool.submit(
-              () -> {
-                Bootstrap.startMcpFromScript(
-                    tab1.script, new String[0], null, ignored -> tab1.services, basePort);
-                return null;
-              });
+          pool.submit(() -> {
+            Bootstrap.startMcpFromScript(
+                tab1.script, new String[0], null, ignored -> tab1.services, basePort);
+            return null;
+          });
       waitForLogLine(tab1.stdout, "MCP endpoint is listening for HTTP clients.");
 
       assertTrue(
           tab1.joinedStdout().contains("Endpoint URL: http://127.0.0.1:" + basePort + "/mcp"));
       assertTrue(tab1.joinedStdout().contains("session_id: client.exe"));
       assertTrue(tab1.joinedStdout().contains("tool_prefix: ghidra"));
-      assertTrue(
-          tab1.joinedStdout().contains("Allowed Origins: loopback and host (default)"));
+      assertTrue(tab1.joinedStdout().contains("Allowed Origins: loopback and host (default)"));
 
       Future<?> secondRun =
-          pool.submit(
-              () -> {
-                Bootstrap.startMcpFromScript(
-                    tab2.script, new String[0], null, ignored -> tab2.services, basePort);
-                return null;
-              });
+          pool.submit(() -> {
+            Bootstrap.startMcpFromScript(
+                tab2.script, new String[0], null, ignored -> tab2.services, basePort);
+            return null;
+          });
       waitForLogLine(tab2.stdout, "MCP endpoint is listening for HTTP clients.");
 
       int fallbackPort = basePort + 1;
@@ -194,27 +190,24 @@ class BootstrapGuiAndSaveGuardTest {
     ExecutorService pool = Executors.newFixedThreadPool(2);
     try {
       Future<?> firstRun =
-          pool.submit(
-              () -> {
-                Bootstrap.startFromScript(
-                    tab1.script, new String[0], null, ignored -> tab1.services, basePort);
-                return null;
-              });
+          pool.submit(() -> {
+            Bootstrap.startFromScript(
+                tab1.script, new String[0], null, ignored -> tab1.services, basePort);
+            return null;
+          });
       waitForLogLine(tab1.stdout, "Embedded bridge is listening for WebSocket clients.");
 
       Future<?> secondRun =
-          pool.submit(
-              () -> {
-                Bootstrap.startFromScript(
-                    tab2.script, new String[0], null, ignored -> tab2.services, basePort);
-                return null;
-              });
+          pool.submit(() -> {
+            Bootstrap.startFromScript(
+                tab2.script, new String[0], null, ignored -> tab2.services, basePort);
+            return null;
+          });
       waitForLogLine(tab2.stdout, "Embedded bridge is listening for WebSocket clients.");
 
       int fallbackPort = basePort + 1;
       assertTrue(
-          tab1.joinedStdout()
-              .contains("Endpoint URL: ws://127.0.0.1:" + basePort + "/ws/agent"));
+          tab1.joinedStdout().contains("Endpoint URL: ws://127.0.0.1:" + basePort + "/ws/agent"));
       assertTrue(
           tab2.joinedStdout()
               .contains("Endpoint URL: ws://127.0.0.1:" + fallbackPort + "/ws/agent"));
@@ -228,12 +221,10 @@ class BootstrapGuiAndSaveGuardTest {
         ws =
             client
                 .newWebSocketBuilder()
-                .buildAsync(
-                    URI.create("ws://127.0.0.1:" + fallbackPort + "/ws/agent"), listener)
+                .buildAsync(URI.create("ws://127.0.0.1:" + fallbackPort + "/ws/agent"), listener)
                 .get(5, TimeUnit.SECONDS);
         ws.sendText(
-                "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"method\":\"session.get\",\"params\":{}}",
-                true)
+                "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"method\":\"session.get\",\"params\":{}}", true)
             .get(5, TimeUnit.SECONDS);
         String reply = listener.messages.poll(5, TimeUnit.SECONDS);
         assertTrue(reply != null && reply.contains("beta_bin-" + fallbackPort));
@@ -320,20 +311,19 @@ class BootstrapGuiAndSaveGuardTest {
       // Headless outbound handshake failure fails before GracefulExit and does not save.
       System.setProperty(SystemUtilities.HEADLESS_PROPERTY, "true");
       Thread rejectOnce =
-          new Thread(
-              () -> {
-                try (var socket = occupied.accept()) {
-                  socket.setSoTimeout(5_000);
-                  drainHttpHeader(socket.getInputStream());
-                  socket
-                      .getOutputStream()
-                      .write(
-                          "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
-                              .getBytes(StandardCharsets.US_ASCII));
-                  socket.getOutputStream().flush();
-                } catch (IOException ignored) {
-                }
-              });
+          new Thread(() -> {
+            try (var socket = occupied.accept()) {
+              socket.setSoTimeout(5_000);
+              drainHttpHeader(socket.getInputStream());
+              socket
+                  .getOutputStream()
+                  .write(
+                      "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+                          .getBytes(StandardCharsets.US_ASCII));
+              socket.getOutputStream().flush();
+            } catch (IOException ignored) {
+            }
+          });
       rejectOnce.setDaemon(true);
       rejectOnce.start();
 
@@ -364,16 +354,15 @@ class BootstrapGuiAndSaveGuardTest {
     ExecutorService pool = Executors.newSingleThreadExecutor();
     try {
       Future<?> run =
-          pool.submit(
-              () -> {
-                Bootstrap.startMcpFromScript(
-                    unchanged.script,
-                    new String[] {"port=" + port1},
-                    null,
-                    ignored -> unchanged.services,
-                    port1);
-                return null;
-              });
+          pool.submit(() -> {
+            Bootstrap.startMcpFromScript(
+                unchanged.script,
+                new String[] {"port=" + port1},
+                null,
+                ignored -> unchanged.services,
+                port1);
+            return null;
+          });
       waitForLogLine(unchanged.stdout, "MCP endpoint is listening for HTTP clients.");
       unchanged.monitor.cancel();
       run.get(10, TimeUnit.SECONDS);
@@ -387,16 +376,15 @@ class BootstrapGuiAndSaveGuardTest {
       dirty = new RecordingFixture("dirty.bin", true);
       RecordingFixture dirtyFixture = dirty;
       Future<?> dirtyRun =
-          pool.submit(
-              () -> {
-                Bootstrap.startMcpFromScript(
-                    dirtyFixture.script,
-                    new String[] {"port=" + port2},
-                    null,
-                    ignored -> dirtyFixture.services,
-                    port2);
-                return null;
-              });
+          pool.submit(() -> {
+            Bootstrap.startMcpFromScript(
+                dirtyFixture.script,
+                new String[] {"port=" + port2},
+                null,
+                ignored -> dirtyFixture.services,
+                port2);
+            return null;
+          });
       waitForLogLine(dirty.stdout, "MCP endpoint is listening for HTTP clients.");
       assertEquals(
           1,
@@ -450,42 +438,40 @@ class BootstrapGuiAndSaveGuardTest {
               });
 
       Future<?> mcpServer =
-          pool.submit(
-              () -> {
-                Bootstrap.startMcpFromScript(
-                    mcpFixture.script,
-                    new String[] {"port=" + mcpPort},
-                    null,
-                    ignored -> mcpFixture.services,
-                    mcpPort);
-                return null;
-              });
+          pool.submit(() -> {
+            Bootstrap.startMcpFromScript(
+                mcpFixture.script,
+                new String[] {"port=" + mcpPort},
+                null,
+                ignored -> mcpFixture.services,
+                mcpPort);
+            return null;
+          });
 
       HttpClient httpClient = HttpClient.newHttpClient();
       try {
         assertTrue(mcpSaveEntered.await(5, TimeUnit.SECONDS));
         String mcpEndpoint = "http://127.0.0.1:" + mcpPort + "/mcp";
         Future<Map<String, Object>> initCall =
-            pool.submit(
-                () ->
-                    postJsonRpc(
-                        httpClient,
-                        mcpEndpoint,
+            pool.submit(() ->
+                postJsonRpc(
+                    httpClient,
+                    mcpEndpoint,
+                    Map.of(
+                        "jsonrpc",
+                        "2.0",
+                        "id",
+                        1,
+                        "method",
+                        "initialize",
+                        "params",
                         Map.of(
-                            "jsonrpc",
-                            "2.0",
-                            "id",
-                            1,
-                            "method",
-                            "initialize",
-                            "params",
-                            Map.of(
-                                "protocolVersion",
-                                "2025-11-25",
-                                "capabilities",
-                                Map.of(),
-                                "clientInfo",
-                                Map.of("name", "race-test", "version", "1.0")))));
+                            "protocolVersion",
+                            "2025-11-25",
+                            "capabilities",
+                            Map.of(),
+                            "clientInfo",
+                            Map.of("name", "race-test", "version", "1.0")))));
 
         Thread.sleep(75L);
         assertFalse(initCall.isDone(), "HTTP initialize must wait until checkpoint save finishes");
@@ -549,16 +535,15 @@ class BootstrapGuiAndSaveGuardTest {
               });
 
       Future<?> wsServer =
-          pool.submit(
-              () -> {
-                Bootstrap.startFromScript(
-                    wsFixture.script,
-                    new String[] {"port=" + wsPort},
-                    null,
-                    ignored -> wsFixture.services,
-                    wsPort);
-                return null;
-              });
+          pool.submit(() -> {
+            Bootstrap.startFromScript(
+                wsFixture.script,
+                new String[] {"port=" + wsPort},
+                null,
+                ignored -> wsFixture.services,
+                wsPort);
+            return null;
+          });
 
       HttpClient wsHttpClient = HttpClient.newHttpClient();
       WebSocket ws = null;

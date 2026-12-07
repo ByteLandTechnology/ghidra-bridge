@@ -31,7 +31,8 @@ import org.junit.jupiter.api.Test;
 class AgentDispatcherTest {
   @Test
   void requiresServicesAndNonBlankSessionId() {
-    BridgeServices services = createServices("sample.elf", new AtomicInteger(), new AtomicInteger());
+    BridgeServices services =
+        createServices("sample.elf", new AtomicInteger(), new AtomicInteger());
     assertThrows(NullPointerException.class, () -> new AgentDispatcher(null, "demo-session"));
     assertEquals(
         "session_id is required",
@@ -43,7 +44,8 @@ class AgentDispatcherTest {
             .getMessage());
     assertEquals(
         "session_id is required",
-        assertThrows(IllegalArgumentException.class, () -> new AgentDispatcher(services, "   \t\n "))
+        assertThrows(
+                IllegalArgumentException.class, () -> new AgentDispatcher(services, "   \t\n "))
             .getMessage());
   }
 
@@ -79,7 +81,8 @@ class AgentDispatcherTest {
     assertEquals(1, decompilerClosed.get());
 
     var closedError =
-        assertThrows(IllegalStateException.class, () -> dispatcher.dispatch("session.get", Map.of()));
+        assertThrows(
+            IllegalStateException.class, () -> dispatcher.dispatch("session.get", Map.of()));
     assertEquals("Agent dispatcher is shutting down", closedError.getMessage());
   }
 
@@ -97,31 +100,28 @@ class AgentDispatcherTest {
           new java.util.concurrent.atomic.AtomicBoolean(false);
 
       Thread exclusiveThread =
-          new Thread(
-              () ->
-                  dispatcher.runExclusive(
-                      () -> {
-                        enteredExclusive.countDown();
-                        try {
-                          releaseExclusive.await(5, java.util.concurrent.TimeUnit.SECONDS);
-                        } catch (InterruptedException interrupted) {
-                          Thread.currentThread().interrupt();
-                        }
-                      }));
+          new Thread(() ->
+              dispatcher.runExclusive(() -> {
+                enteredExclusive.countDown();
+                try {
+                  releaseExclusive.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                  Thread.currentThread().interrupt();
+                }
+              }));
       exclusiveThread.start();
       assertTrue(enteredExclusive.await(5, java.util.concurrent.TimeUnit.SECONDS));
 
       java.util.concurrent.CompletableFuture<Object> dispatchFuture =
-          java.util.concurrent.CompletableFuture.supplyAsync(
-              () -> {
-                try {
-                  Object response = dispatcher.dispatch("session.get", Map.of());
-                  dispatchCompleted.set(true);
-                  return response;
-                } catch (Exception error) {
-                  throw new AssertionError(error);
-                }
-              });
+          java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try {
+              Object response = dispatcher.dispatch("session.get", Map.of());
+              dispatchCompleted.set(true);
+              return response;
+            } catch (Exception error) {
+              throw new AssertionError(error);
+            }
+          });
 
       Thread.sleep(50L);
       assertFalse(dispatchCompleted.get());

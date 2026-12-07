@@ -81,37 +81,36 @@ class CppSymbolIndexTest {
       AtomicReference<Address> callerEntry = new AtomicReference<>();
       AtomicReference<Address> calleeEntry = new AtomicReference<>();
       AtomicReference<Long> extSymbolId = new AtomicReference<>();
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x100000L, 0x1000);
-            FunctionManager fm = program.getFunctionManager();
-            SymbolTable st = program.getSymbolTable();
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x100000L, 0x1000);
+        FunctionManager fm = program.getFunctionManager();
+        SymbolTable st = program.getSymbolTable();
 
-            Function caller = createRetFunction(fm, "_ZN4core6Engine3runEi", base);
-            Function callee = createRetFunction(fm, "_ZN4core6Logger4infoEPKc", base.add(0x20));
-            createRetFunction(fm, "__ZN4core6Helper4initEv", base.add(0x40));
-            createRetFunction(fm, "plain_c_helper", base.add(0x60));
-            st.createLabel(base.add(0x80), "_Z999not_valid_itanium$$$", SourceType.IMPORTED);
+        Function caller = createRetFunction(fm, "_ZN4core6Engine3runEi", base);
+        Function callee = createRetFunction(fm, "_ZN4core6Logger4infoEPKc", base.add(0x20));
+        createRetFunction(fm, "__ZN4core6Helper4initEv", base.add(0x40));
+        createRetFunction(fm, "plain_c_helper", base.add(0x60));
+        st.createLabel(base.add(0x80), "_Z999not_valid_itanium$$$", SourceType.IMPORTED);
 
+        program
+            .getReferenceManager()
+            .addMemoryReference(
+                caller.getEntryPoint(),
+                callee.getEntryPoint(),
+                RefType.UNCONDITIONAL_CALL,
+                SourceType.DEFAULT,
+                0);
+        ExternalLocation ext =
             program
-                .getReferenceManager()
-                .addMemoryReference(
-                    caller.getEntryPoint(),
-                    callee.getEntryPoint(),
-                    RefType.UNCONDITIONAL_CALL,
-                    SourceType.DEFAULT,
-                    0);
-            ExternalLocation ext =
-                program
-                    .getExternalManager()
-                    .addExtFunction("libstdc++.so.6", "_ZNSolsEi", null, SourceType.IMPORTED);
-            assertNotNull(ext);
+                .getExternalManager()
+                .addExtFunction("libstdc++.so.6", "_ZNSolsEi", null, SourceType.IMPORTED);
+        assertNotNull(ext);
 
-            callerEntry.set(caller.getEntryPoint());
-            calleeEntry.set(callee.getEntryPoint());
-            extSymbolId.set(ext.getSymbol().getID());
-          });
+        callerEntry.set(caller.getEntryPoint());
+        calleeEntry.set(callee.getEntryPoint());
+        extSymbolId.set(ext.getSymbol().getID());
+      });
 
       String expectedCallerSignature =
           CppSymbolNames.decodeWith(
@@ -155,22 +154,15 @@ class CppSymbolIndexTest {
         assertEquals(0L, session.cppSymbols().hits());
         assertEquals(0L, session.cppSymbols().misses());
 
-        // Run initial and repeat sweeps across function.list, symbol.list, callers, callees, and get.
+        // Run initial and repeat sweeps across function.list, symbol.list, callers, callees, and
+        // get.
         for (int sweep = 0; sweep < 3; sweep++) {
           Page<FunctionResource> functions =
               services
                   .functionService()
                   .listFunctions(
                       new FunctionQuery(
-                          UNBOUNDED_SCAN,
-                          100,
-                          null,
-                          null,
-                          null,
-                          null,
-                          null,
-                          null,
-                          Set.of()));
+                          UNBOUNDED_SCAN, 100, null, null, null, null, null, null, Set.of()));
           Map<String, String> fnDemangled = new LinkedHashMap<>();
           for (FunctionResource fn : functions.items()) {
             fnDemangled.put(fn.name(), fn.demangledName());
@@ -189,22 +181,13 @@ class CppSymbolIndexTest {
                   .symbolService()
                   .listSymbols(
                       new SymbolQuery(
-                          UNBOUNDED_SCAN,
-                          null,
-                          null,
-                          null,
-                          null,
-                          null,
-                          true,
-                          100,
-                          null));
+                          UNBOUNDED_SCAN, null, null, null, null, null, true, 100, null));
           Map<String, String> symDemangled = new LinkedHashMap<>();
           for (SymbolResource sym : symbols.items()) {
             symDemangled.put(sym.name(), sym.demangledName());
           }
           assertEquals(
-              fnDemangled.get("_ZN4core6Engine3runEi"),
-              symDemangled.get("_ZN4core6Engine3runEi"));
+              fnDemangled.get("_ZN4core6Engine3runEi"), symDemangled.get("_ZN4core6Engine3runEi"));
           assertNotNull(services.symbolService().getSymbol(extSymbolId.get()).demangledName());
           assertNull(symDemangled.get("_Z999not_valid_itanium$$$"));
           assertNull(symDemangled.get("plain_c_helper"));
@@ -224,8 +207,7 @@ class CppSymbolIndexTest {
                   .getCallers(AddressUtil.canonicalAddress(calleeEntry.get()), 10, null);
           assertEquals(1, callers.items().size());
           assertEquals(
-              fnDemangled.get("_ZN4core6Engine3runEi"),
-              callers.items().getFirst().demangledName());
+              fnDemangled.get("_ZN4core6Engine3runEi"), callers.items().getFirst().demangledName());
 
           DecompilationResource doc =
               services
@@ -242,10 +224,7 @@ class CppSymbolIndexTest {
                   .map(DecompilationResource.LocatedToken::symbol)
                   .filter(sym -> sym != null && "_ZN4core6Engine3runEi".equals(sym.name()))
                   .anyMatch(
-                      sym ->
-                          fnDemangled
-                              .get("_ZN4core6Engine3runEi")
-                              .equals(sym.demangledName()));
+                      sym -> fnDemangled.get("_ZN4core6Engine3runEi").equals(sym.demangledName()));
           assertTrue(sawIndexedFuncToken);
         }
 
@@ -268,18 +247,17 @@ class CppSymbolIndexTest {
       String blockedName = "_ZN5alpha10blocked_fnEv";
       String lateName = "_ZN5omega9target_fnEi";
 
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x200000L, 0x2000);
-            FunctionManager fm = program.getFunctionManager();
-            createRetFunction(fm, blockedName, base);
-            for (int i = 0; i < 25; i++) {
-              createRetFunction(fm, "_ZN6middle6item" + (10 + i) + "Ev", base.add(0x20L * (i + 1)));
-            }
-            Function lateFn = createRetFunction(fm, lateName, base.add(0x800));
-            lateAddress[0] = lateFn.getEntryPoint();
-          });
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x200000L, 0x2000);
+        FunctionManager fm = program.getFunctionManager();
+        createRetFunction(fm, blockedName, base);
+        for (int i = 0; i < 25; i++) {
+          createRetFunction(fm, "_ZN6middle6item" + (10 + i) + "Ev", base.add(0x20L * (i + 1)));
+        }
+        Function lateFn = createRetFunction(fm, lateName, base.add(0x800));
+        lateAddress[0] = lateFn.getEntryPoint();
+      });
 
       String expectedLateDemangled =
           CppSymbolNames.decodeWith(
@@ -340,15 +318,14 @@ class CppSymbolIndexTest {
       String fnThree = "_ZN3svc5Gamma6reloadEi";
       Address[] baseHolder = new Address[1];
 
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x300000L, 0x1000);
-            baseHolder[0] = base;
-            FunctionManager fm = program.getFunctionManager();
-            createRetFunction(fm, fnOne, base);
-            createRetFunction(fm, fnTwo, base.add(0x20));
-          });
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x300000L, 0x1000);
+        baseHolder[0] = base;
+        FunctionManager fm = program.getFunctionManager();
+        createRetFunction(fm, fnOne, base);
+        createRetFunction(fm, fnTwo, base.add(0x20));
+      });
 
       ConcurrentHashMap<String, AtomicInteger> perSymbolCalls = new ConcurrentHashMap<>();
       CppDemangler trackingDemangler =
@@ -368,16 +345,16 @@ class CppSymbolIndexTest {
         assertEquals(1, perSymbolCalls.get(fnOne).get());
         assertEquals(1, perSymbolCalls.get(fnTwo).get());
 
-        // Mutate the program in a session transaction: add one plain label and one mangled function.
-        session.withTransaction(
-            () -> {
-              ProgramDB program = holder.program();
-              program
-                  .getSymbolTable()
-                  .createLabel(baseHolder[0].add(0x100), "plain_added", SourceType.USER_DEFINED);
-              createRetFunction(program.getFunctionManager(), fnThree, baseHolder[0].add(0x40));
-              return null;
-            });
+        // Mutate the program in a session transaction: add one plain label and one mangled
+        // function.
+        session.withTransaction(() -> {
+          ProgramDB program = holder.program();
+          program
+              .getSymbolTable()
+              .createLabel(baseHolder[0].add(0x100), "plain_added", SourceType.USER_DEFINED);
+          createRetFunction(program.getFunctionManager(), fnThree, baseHolder[0].add(0x40));
+          return null;
+        });
 
         assertTrue(session.cppSymbols().awaitPrewarm(Duration.ofSeconds(10)));
 
@@ -395,16 +372,7 @@ class CppSymbolIndexTest {
 
         Page<SymbolResource> symbols =
             symbolService.listSymbols(
-                new SymbolQuery(
-                    UNBOUNDED_SCAN,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    true,
-                    50,
-                    null));
+                new SymbolQuery(UNBOUNDED_SCAN, null, null, null, null, null, true, 50, null));
         assertFalse(symbols.items().isEmpty());
 
         // Unchanged mangled names were not decoded again; only the added mangled name was decoded.
@@ -414,13 +382,12 @@ class CppSymbolIndexTest {
 
         // Mutate directly on ProgramDB outside GhidraSession.withTransaction to simulate GUI edits.
         String fnFour = "_ZN3svc5Delta5flushEv";
-        holder.inTransaction(
-            program -> {
-              program
-                  .getSymbolTable()
-                  .createLabel(baseHolder[0].add(0x120), "gui_plain_label", SourceType.USER_DEFINED);
-              createRetFunction(program.getFunctionManager(), fnFour, baseHolder[0].add(0x60));
-            });
+        holder.inTransaction(program -> {
+          program
+              .getSymbolTable()
+              .createLabel(baseHolder[0].add(0x120), "gui_plain_label", SourceType.USER_DEFINED);
+          createRetFunction(program.getFunctionManager(), fnFour, baseHolder[0].add(0x60));
+        });
 
         assertTrue(session.cppSymbols().awaitPrewarm(Duration.ofSeconds(10)));
         assertEquals(1, perSymbolCalls.get(fnOne).get());
@@ -430,16 +397,7 @@ class CppSymbolIndexTest {
 
         Page<SymbolResource> refreshedSymbols =
             symbolService.listSymbols(
-                new SymbolQuery(
-                    UNBOUNDED_SCAN,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    true,
-                    50,
-                    null));
+                new SymbolQuery(UNBOUNDED_SCAN, null, null, null, null, null, true, 50, null));
         Map<String, String> refreshedByName = new LinkedHashMap<>();
         for (SymbolResource sym : refreshedSymbols.items()) {
           refreshedByName.put(sym.name(), sym.demangledName());
@@ -517,15 +475,14 @@ class CppSymbolIndexTest {
   @Test
   void pausesPrewarmDuringTransactionsAndAnalysisAndResumesAfterward() throws Exception {
     try (ProgramHolder holder = GhidraTestSupport.createX64Program("cpp_pause_tx_analysis")) {
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x400000L, 0x1000);
-            FunctionManager fm = program.getFunctionManager();
-            for (int i = 0; i < 16; i++) {
-              createRetFunction(fm, "_ZN5pause8worker" + (10 + i) + "Ev", base.add(0x20L * i));
-            }
-          });
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x400000L, 0x1000);
+        FunctionManager fm = program.getFunctionManager();
+        for (int i = 0; i < 16; i++) {
+          createRetFunction(fm, "_ZN5pause8worker" + (10 + i) + "Ev", base.add(0x20L * i));
+        }
+      });
 
       CountDownLatch firstBatchStarted = new CountDownLatch(1);
       CountDownLatch finishFirstSymbol = new CountDownLatch(1);
@@ -582,14 +539,12 @@ class CppSymbolIndexTest {
           CountDownLatch insideTx = new CountDownLatch(1);
           CountDownLatch releaseTx = new CountDownLatch(1);
           Future<?> txFuture =
-              txRunner.submit(
-                  () ->
-                      session.withTransaction(
-                          () -> {
-                            insideTx.countDown();
-                            releaseTx.await(5, TimeUnit.SECONDS);
-                            return null;
-                          }));
+              txRunner.submit(() ->
+                  session.withTransaction(() -> {
+                    insideTx.countDown();
+                    releaseTx.await(5, TimeUnit.SECONDS);
+                    return null;
+                  }));
           assertTrue(insideTx.await(5, TimeUnit.SECONDS));
           releaseTx.countDown();
           txFuture.get(5, TimeUnit.SECONDS);
@@ -611,17 +566,16 @@ class CppSymbolIndexTest {
   void capsIndexedEntriesAndBytesWithConfigurableBoundsWithoutPrewarmThrashing() throws Exception {
     try (ProgramHolder holder = GhidraTestSupport.createX64Program("cpp_memory_bound")) {
       List<String> names = new ArrayList<>();
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x500000L, 0x1000);
-            FunctionManager fm = program.getFunctionManager();
-            for (int i = 0; i < 12; i++) {
-              String mangled = "_ZN7bounded9service" + (10 + i) + "Ei";
-              names.add(mangled);
-              createRetFunction(fm, mangled, base.add(0x20L * i));
-            }
-          });
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x500000L, 0x1000);
+        FunctionManager fm = program.getFunctionManager();
+        for (int i = 0; i < 12; i++) {
+          String mangled = "_ZN7bounded9service" + (10 + i) + "Ei";
+          names.add(mangled);
+          createRetFunction(fm, mangled, base.add(0x20L * i));
+        }
+      });
 
       AtomicInteger demangleCalls = new AtomicInteger();
       CppDemangler countingDemangler =
@@ -635,9 +589,7 @@ class CppSymbolIndexTest {
       GhidraScript script = GhidraTestSupport.scriptFor(holder.program());
       try (GhidraSession session =
           new GhidraSession(
-              script,
-              new CppSymbolIndexConfig(maxEntries, maxBytes, 2),
-              countingDemangler)) {
+              script, new CppSymbolIndexConfig(maxEntries, maxBytes, 2), countingDemangler)) {
         session.startCppSymbolPrewarm();
         assertTrue(session.cppSymbols().awaitPrewarm(Duration.ofSeconds(10)));
 
@@ -665,15 +617,14 @@ class CppSymbolIndexTest {
   @Test
   void bridgeServicesCloseCancelsActivePrewarmingAndReleasesAllIndexMemory() throws Exception {
     try (ProgramHolder holder = GhidraTestSupport.createX64Program("cpp_close_releases")) {
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x600000L, 0x1000);
-            FunctionManager fm = program.getFunctionManager();
-            for (int i = 0; i < 20; i++) {
-              createRetFunction(fm, "_ZN8shutdown6task" + (10 + i) + "Ev", base.add(0x20L * i));
-            }
-          });
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x600000L, 0x1000);
+        FunctionManager fm = program.getFunctionManager();
+        for (int i = 0; i < 20; i++) {
+          createRetFunction(fm, "_ZN8shutdown6task" + (10 + i) + "Ev", base.add(0x20L * i));
+        }
+      });
 
       CountDownLatch fifthSymbolEntered = new CountDownLatch(1);
       CountDownLatch interruptedLatch = new CountDownLatch(1);
@@ -698,9 +649,7 @@ class CppSymbolIndexTest {
       GhidraScript script = GhidraTestSupport.scriptFor(holder.program());
       GhidraSession session =
           new GhidraSession(
-              script,
-              new CppSymbolIndexConfig(1024, 8L * 1024 * 1024, 4),
-              blockingDemangler);
+              script, new CppSymbolIndexConfig(1024, 8L * 1024 * 1024, 4), blockingDemangler);
       BridgeServices services = GhidraServiceFactory.create(session);
 
       assertTrue(fifthSymbolEntered.await(5, TimeUnit.SECONDS));
@@ -727,30 +676,29 @@ class CppSymbolIndexTest {
       Address[] rangeStartHolder = new Address[1];
       Address[] rangeEndHolder = new Address[1];
 
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x800000L, 0x1000);
-            FunctionManager fm = program.getFunctionManager();
-            SymbolTable st = program.getSymbolTable();
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x800000L, 0x1000);
+        FunctionManager fm = program.getFunctionManager();
+        SymbolTable st = program.getSymbolTable();
 
-            Namespace outerNs = st.createNameSpace(null, "engine", SourceType.USER_DEFINED);
-            Namespace innerNs = st.createNameSpace(outerNs, "audio", SourceType.USER_DEFINED);
+        Namespace outerNs = st.createNameSpace(null, "engine", SourceType.USER_DEFINED);
+        Namespace innerNs = st.createNameSpace(outerNs, "audio", SourceType.USER_DEFINED);
 
-            createRetFunction(fm, "_ZN6engine5Mixer4initEv", base);
-            Address sharedAddr = base.add(0x20);
-            sharedAddrHolder[0] = sharedAddr;
-            createRetFunction(fm, "_ZN6engine5Mixer3mixEPf", sharedAddr);
-            st.createLabel(sharedAddr, "mixer_secondary_alias", innerNs, SourceType.USER_DEFINED);
-            st.createLabel(sharedAddr, "_ZN6engine5Mixer9alias_symEv", outerNs, SourceType.IMPORTED);
+        createRetFunction(fm, "_ZN6engine5Mixer4initEv", base);
+        Address sharedAddr = base.add(0x20);
+        sharedAddrHolder[0] = sharedAddr;
+        createRetFunction(fm, "_ZN6engine5Mixer3mixEPf", sharedAddr);
+        st.createLabel(sharedAddr, "mixer_secondary_alias", innerNs, SourceType.USER_DEFINED);
+        st.createLabel(sharedAddr, "_ZN6engine5Mixer9alias_symEv", outerNs, SourceType.IMPORTED);
 
-            rangeStartHolder[0] = base.add(0x20);
-            rangeEndHolder[0] = base.add(0x60);
+        rangeStartHolder[0] = base.add(0x20);
+        rangeEndHolder[0] = base.add(0x60);
 
-            st.createLabel(base.add(0x40), "PlainGlobalTag", SourceType.ANALYSIS);
-            createRetFunction(fm, "_ZN6engine5Codec6decodeEPKh", base.add(0x60));
-            st.createLabel(base.add(0x80), "tail_marker", innerNs, SourceType.USER_DEFINED);
-          });
+        st.createLabel(base.add(0x40), "PlainGlobalTag", SourceType.ANALYSIS);
+        createRetFunction(fm, "_ZN6engine5Codec6decodeEPKh", base.add(0x60));
+        st.createLabel(base.add(0x80), "tail_marker", innerNs, SourceType.USER_DEFINED);
+      });
 
       GhidraScript prewarmedScript = GhidraTestSupport.scriptFor(holder.program());
       GhidraScript liveScript = GhidraTestSupport.scriptFor(holder.program());
@@ -782,8 +730,7 @@ class CppSymbolIndexTest {
             List.of(
                 new SymbolQuery(UNBOUNDED_SCAN, null, null, null, null, null, true, 100, null),
                 new SymbolQuery(UNBOUNDED_SCAN, null, null, null, null, null, true, 2, null),
-                new SymbolQuery(
-                    UNBOUNDED_SCAN, null, null, "Function", null, null, true, 10, null),
+                new SymbolQuery(UNBOUNDED_SCAN, null, null, "Function", null, null, true, 10, null),
                 new SymbolQuery(
                     UNBOUNDED_SCAN, null, null, "Label", "engine::audio", null, true, 10, null),
                 new SymbolQuery(
@@ -832,15 +779,14 @@ class CppSymbolIndexTest {
       String sessionOnly = "_ZN6shared5Cache5extraEv";
       Address[] baseHolder = new Address[1];
 
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x900000L, 0x1000);
-            baseHolder[0] = base;
-            FunctionManager fm = program.getFunctionManager();
-            createRetFunction(fm, prewarmedByStatic, base);
-            createRetFunction(fm, sessionOnly, base.add(0x20));
-          });
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x900000L, 0x1000);
+        baseHolder[0] = base;
+        FunctionManager fm = program.getFunctionManager();
+        createRetFunction(fm, prewarmedByStatic, base);
+        createRetFunction(fm, sessionOnly, base.add(0x20));
+      });
 
       // Warm one symbol in CppSymbolNames static cache before opening a session.
       String expectedSeed =
@@ -923,18 +869,16 @@ class CppSymbolIndexTest {
 
     try (ProgramHolder first = GhidraTestSupport.createX64Program("cpp_switch_one");
         ProgramHolder second = GhidraTestSupport.createX64Program("cpp_switch_two")) {
-      first.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x100000L, 0x100);
-            createRetFunction(program.getFunctionManager(), "_ZN6switch3One3runEv", base);
-          });
-      second.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0x200000L, 0x100);
-            createRetFunction(program.getFunctionManager(), "_ZN6switch3Two3runEv", base);
-          });
+      first.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x100000L, 0x100);
+        createRetFunction(program.getFunctionManager(), "_ZN6switch3One3runEv", base);
+      });
+      second.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0x200000L, 0x100);
+        createRetFunction(program.getFunctionManager(), "_ZN6switch3Two3runEv", base);
+      });
 
       AtomicReference<Program> activeProgram = new AtomicReference<>(first.program());
       GhidraScript switchingScript =
@@ -963,8 +907,7 @@ class CppSymbolIndexTest {
         assertNull(CppSymbolNames.sessionIndexFor(first.program()));
         assertEquals(session.cppSymbols(), CppSymbolNames.sessionIndexFor(second.program()));
         assertEquals(1, session.cppSymbols().entryCount());
-        assertNotNull(
-            CppSymbolNames.demangled(second.program(), "_ZN6switch3Two3runEv", null));
+        assertNotNull(CppSymbolNames.demangled(second.program(), "_ZN6switch3Two3runEv", null));
       } finally {
         endAmbientTransaction(switchingScript);
       }
@@ -1001,16 +944,11 @@ class CppSymbolIndexTest {
 
   @Test
   void canonicalAddressFastPathMatchesLegacyFormattingAcrossSpacesAndBoundaries() throws Exception {
-    GenericAddressSpace space8 =
-        new GenericAddressSpace("mem8", 8, AddressSpace.TYPE_RAM, 0);
-    GenericAddressSpace space16 =
-        new GenericAddressSpace("mem16", 16, AddressSpace.TYPE_RAM, 1);
-    GenericAddressSpace space32 =
-        new GenericAddressSpace("ram", 32, AddressSpace.TYPE_RAM, 2);
-    GenericAddressSpace space48 =
-        new GenericAddressSpace("mem48", 48, AddressSpace.TYPE_RAM, 3);
-    GenericAddressSpace space64 =
-        new GenericAddressSpace("ram64", 64, AddressSpace.TYPE_RAM, 4);
+    GenericAddressSpace space8 = new GenericAddressSpace("mem8", 8, AddressSpace.TYPE_RAM, 0);
+    GenericAddressSpace space16 = new GenericAddressSpace("mem16", 16, AddressSpace.TYPE_RAM, 1);
+    GenericAddressSpace space32 = new GenericAddressSpace("ram", 32, AddressSpace.TYPE_RAM, 2);
+    GenericAddressSpace space48 = new GenericAddressSpace("mem48", 48, AddressSpace.TYPE_RAM, 3);
+    GenericAddressSpace space64 = new GenericAddressSpace("ram64", 64, AddressSpace.TYPE_RAM, 4);
     GenericAddressSpace namedSpace =
         new GenericAddressSpace("OTHER", 64, AddressSpace.TYPE_OTHER, 5);
     namedSpace.setShowSpaceName(true);
@@ -1058,14 +996,13 @@ class CppSymbolIndexTest {
 
     try (ProgramHolder holder = GhidraTestSupport.createX64Program("cpp_addr_fastpath")) {
       Address[] extAddress = new Address[1];
-      holder.inTransaction(
-          program -> {
-            ExternalLocation ext =
-                program
-                    .getExternalManager()
-                    .addExtFunction("libc.so.6", "puts", null, SourceType.IMPORTED);
-            extAddress[0] = ext.getExternalSpaceAddress();
-          });
+      holder.inTransaction(program -> {
+        ExternalLocation ext =
+            program
+                .getExternalManager()
+                .addExtFunction("libc.so.6", "puts", null, SourceType.IMPORTED);
+        extAddress[0] = ext.getExternalSpaceAddress();
+      });
       assertCanonicalMatchesLegacy(extAddress[0]);
       assertNull(AddressUtil.canonicalAddress((Address) null));
     }
@@ -1097,13 +1034,12 @@ class CppSymbolIndexTest {
     try (ProgramHolder holder = GhidraTestSupport.createX64Program("cpp_interrupt_safe")) {
       String targetSymbol = "_ZN9interrupt7Service6handleEi";
       Address[] entryHolder = new Address[1];
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            Address base = initCodeBlock(program, 0xa00000L, 0x100);
-            Function fn = createRetFunction(program.getFunctionManager(), targetSymbol, base);
-            entryHolder[0] = fn.getEntryPoint();
-          });
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        Address base = initCodeBlock(program, 0xa00000L, 0x100);
+        Function fn = createRetFunction(program.getFunctionManager(), targetSymbol, base);
+        entryHolder[0] = fn.getEntryPoint();
+      });
 
       CountDownLatch firstEntered = new CountDownLatch(1);
       CountDownLatch secondWaiting = new CountDownLatch(1);
@@ -1132,23 +1068,17 @@ class CppSymbolIndexTest {
           ExecutorService pool = Executors.newFixedThreadPool(2)) {
         AtomicReference<Thread> firstThread = new AtomicReference<>();
         Future<String> interruptedReader =
-            pool.submit(
-                () -> {
-                  firstThread.set(Thread.currentThread());
-                  return session
-                      .cppSymbols()
-                      .demangled(holder.program(), targetSymbol, entryHolder[0]);
-                });
+            pool.submit(() -> {
+              firstThread.set(Thread.currentThread());
+              return session.cppSymbols().demangled(holder.program(), targetSymbol, entryHolder[0]);
+            });
         assertTrue(firstEntered.await(5, TimeUnit.SECONDS));
 
         Future<String> siblingReader =
-            pool.submit(
-                () -> {
-                  secondWaiting.countDown();
-                  return session
-                      .cppSymbols()
-                      .demangled(holder.program(), targetSymbol, entryHolder[0]);
-                });
+            pool.submit(() -> {
+              secondWaiting.countDown();
+              return session.cppSymbols().demangled(holder.program(), targetSymbol, entryHolder[0]);
+            });
         assertTrue(secondWaiting.await(5, TimeUnit.SECONDS));
         Thread.sleep(20L);
         firstThread.get().interrupt();
@@ -1170,109 +1100,108 @@ class CppSymbolIndexTest {
   void prewarmerRunsConcurrentlyWithAgentDispatcherReadsWritesAndRollbacks() throws Exception {
     try (ProgramHolder holder = GhidraTestSupport.createX64Program("cpp_dispatcher_concurrency")) {
       AtomicReference<Long> extSymbolId = new AtomicReference<>();
-      holder.inTransaction(
-          program -> {
-            program.setExecutableFormat("Executable and Linking Format (ELF)");
-            AddressSpace space = program.getAddressFactory().getDefaultAddressSpace();
-            Address base = space.getAddress(0x10000L);
-            byte[] bytes = new byte[0x2000];
-            // 0x10000..0x10005: mov eax, 0x2a; ret
-            bytes[0x00] = (byte) 0xb8;
-            bytes[0x01] = 0x2a;
-            bytes[0x05] = (byte) 0xc3;
-            // 0x10020..0x10025: call 0x10000 (e8 db ff ff ff); ret
-            bytes[0x20] = (byte) 0xe8;
-            bytes[0x21] = (byte) 0xdb;
-            bytes[0x22] = (byte) 0xff;
-            bytes[0x23] = (byte) 0xff;
-            bytes[0x24] = (byte) 0xff;
-            bytes[0x25] = (byte) 0xc3;
-            for (int off = 0x40; off < 0x120; off += 0x20) {
-              bytes[off] = (byte) 0xb8;
-              bytes[off + 1] = 0x01;
-              bytes[off + 5] = (byte) 0xc3;
-            }
+      holder.inTransaction(program -> {
+        program.setExecutableFormat("Executable and Linking Format (ELF)");
+        AddressSpace space = program.getAddressFactory().getDefaultAddressSpace();
+        Address base = space.getAddress(0x10000L);
+        byte[] bytes = new byte[0x2000];
+        // 0x10000..0x10005: mov eax, 0x2a; ret
+        bytes[0x00] = (byte) 0xb8;
+        bytes[0x01] = 0x2a;
+        bytes[0x05] = (byte) 0xc3;
+        // 0x10020..0x10025: call 0x10000 (e8 db ff ff ff); ret
+        bytes[0x20] = (byte) 0xe8;
+        bytes[0x21] = (byte) 0xdb;
+        bytes[0x22] = (byte) 0xff;
+        bytes[0x23] = (byte) 0xff;
+        bytes[0x24] = (byte) 0xff;
+        bytes[0x25] = (byte) 0xc3;
+        for (int off = 0x40; off < 0x120; off += 0x20) {
+          bytes[off] = (byte) 0xb8;
+          bytes[off + 1] = 0x01;
+          bytes[off + 5] = (byte) 0xc3;
+        }
 
-            program
-                .getMemory()
-                .createInitializedBlock(
-                    ".text",
-                    base,
-                    new ByteArrayInputStream(bytes),
-                    bytes.length,
-                    TaskMonitor.DUMMY,
-                    false);
+        program
+            .getMemory()
+            .createInitializedBlock(
+                ".text",
+                base,
+                new ByteArrayInputStream(bytes),
+                bytes.length,
+                TaskMonitor.DUMMY,
+                false);
 
-            disassembleRange(program, base, base.add(5));
-            disassembleRange(program, base.add(0x20), base.add(0x25));
-            for (int off = 0x40; off < 0x100; off += 0x20) {
-              disassembleRange(program, base.add(off), base.add(off + 5));
-            }
+        disassembleRange(program, base, base.add(5));
+        disassembleRange(program, base.add(0x20), base.add(0x25));
+        for (int off = 0x40; off < 0x100; off += 0x20) {
+          disassembleRange(program, base.add(off), base.add(off + 5));
+        }
 
-            FunctionManager fm = program.getFunctionManager();
-            Function callee =
-                fm.createFunction(
-                    "_ZN4demo11callee_funcEi",
-                    base,
-                    new AddressSet(base, base.add(5)),
-                    SourceType.USER_DEFINED);
-            Function caller =
-                fm.createFunction(
-                    "_ZN4demo11caller_funcEi",
-                    base.add(0x20),
-                    new AddressSet(base.add(0x20), base.add(0x25)),
-                    SourceType.USER_DEFINED);
-            for (int w = 0; w < 3; w++) {
-              Address fnAddr = base.add(0x40 + (w * 0x20L));
-              fm.createFunction(
-                  "mutable_target_" + w,
-                  fnAddr,
-                  new AddressSet(fnAddr, fnAddr.add(5)),
-                  SourceType.USER_DEFINED);
-            }
-            Address rollbackAddr = base.add(0xa0);
+        FunctionManager fm = program.getFunctionManager();
+        Function callee =
             fm.createFunction(
-                "rollback_target",
-                rollbackAddr,
-                new AddressSet(rollbackAddr, rollbackAddr.add(5)),
+                "_ZN4demo11callee_funcEi",
+                base,
+                new AddressSet(base, base.add(5)),
                 SourceType.USER_DEFINED);
+        Function caller =
+            fm.createFunction(
+                "_ZN4demo11caller_funcEi",
+                base.add(0x20),
+                new AddressSet(base.add(0x20), base.add(0x25)),
+                SourceType.USER_DEFINED);
+        for (int w = 0; w < 3; w++) {
+          Address fnAddr = base.add(0x40 + (w * 0x20L));
+          fm.createFunction(
+              "mutable_target_" + w,
+              fnAddr,
+              new AddressSet(fnAddr, fnAddr.add(5)),
+              SourceType.USER_DEFINED);
+        }
+        Address rollbackAddr = base.add(0xa0);
+        fm.createFunction(
+            "rollback_target",
+            rollbackAddr,
+            new AddressSet(rollbackAddr, rollbackAddr.add(5)),
+            SourceType.USER_DEFINED);
 
+        program
+            .getReferenceManager()
+            .addMemoryReference(
+                caller.getEntryPoint(),
+                callee.getEntryPoint(),
+                RefType.UNCONDITIONAL_CALL,
+                SourceType.USER_DEFINED,
+                0);
+        program.getListing().setComment(base, CommentType.EOL, "COMMITTED_INIT");
+
+        SymbolTable st = program.getSymbolTable();
+        for (int i = 0; i < 36; i++) {
+          st.createLabel(
+              base.add(0x200 + (i * 4L)),
+              String.format("_ZN5bench10symbol_%03dEi", i),
+              SourceType.IMPORTED);
+        }
+        for (int i = 0; i < 18; i++) {
+          st.createLabel(
+              base.add(0x400 + (i * 4L)),
+              String.format("__ZN5bench10darwin_%03dEv", i),
+              SourceType.IMPORTED);
+        }
+        for (int i = 0; i < 18; i++) {
+          st.createLabel(
+              base.add(0x600 + (i * 4L)),
+              String.format("?msvcSym%03d@bench@@YAXXZ", i),
+              SourceType.IMPORTED);
+        }
+
+        ExternalLocation ext =
             program
-                .getReferenceManager()
-                .addMemoryReference(
-                    caller.getEntryPoint(),
-                    callee.getEntryPoint(),
-                    RefType.UNCONDITIONAL_CALL,
-                    SourceType.USER_DEFINED,
-                    0);
-            program.getListing().setComment(base, CommentType.EOL, "COMMITTED_INIT");
-
-            SymbolTable st = program.getSymbolTable();
-            for (int i = 0; i < 36; i++) {
-              st.createLabel(
-                  base.add(0x200 + (i * 4L)),
-                  String.format("_ZN5bench10symbol_%03dEi", i),
-                  SourceType.IMPORTED);
-            }
-            for (int i = 0; i < 18; i++) {
-              st.createLabel(
-                  base.add(0x400 + (i * 4L)),
-                  String.format("__ZN5bench10darwin_%03dEv", i),
-                  SourceType.IMPORTED);
-            }
-            for (int i = 0; i < 18; i++) {
-              st.createLabel(
-                  base.add(0x600 + (i * 4L)),
-                  String.format("?msvcSym%03d@bench@@YAXXZ", i),
-                  SourceType.IMPORTED);
-            }
-
-            ExternalLocation ext =
-                program
-                    .getExternalManager()
-                    .addExtFunction("libstdc++.so.6", "_ZNSolsEi", null, SourceType.IMPORTED);
-            extSymbolId.set(ext.getSymbol().getID());
-          });
+                .getExternalManager()
+                .addExtFunction("libstdc++.so.6", "_ZNSolsEi", null, SourceType.IMPORTED);
+        extSymbolId.set(ext.getSymbol().getID());
+      });
 
       AtomicBoolean heldLockDuringPrewarmOrSharedRead = new AtomicBoolean(false);
       ThreadLocal<Boolean> inSharedReadDispatch = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -1302,9 +1231,7 @@ class CppSymbolIndexTest {
       try {
         GhidraSession session =
             new GhidraSession(
-                script,
-                new CppSymbolIndexConfig(4096, 16L * 1024 * 1024, 8),
-                pacedDemangler);
+                script, new CppSymbolIndexConfig(4096, 16L * 1024 * 1024, 8), pacedDemangler);
         sessionRef.set(session);
         BridgeServices services = GhidraServiceFactory.create(session);
         try (AgentDispatcher dispatcher =
@@ -1319,39 +1246,38 @@ class CppSymbolIndexTest {
           for (int r = 0; r < 10; r++) {
             final int readerId = r;
             readers.add(
-                pool.submit(
-                    () -> {
+                pool.submit(() -> {
+                  try {
+                    startGate.await();
+                    int step = 0;
+                    while (!stopReaders.get()) {
+                      int currentStep = step++;
+                      boolean sharedRead =
+                          ((readerId + currentStep) % 7 != 6) || (currentStep % 2 == 0);
+                      inSharedReadDispatch.set(sharedRead);
                       try {
-                        startGate.await();
-                        int step = 0;
-                        while (!stopReaders.get()) {
-                          int currentStep = step++;
-                          boolean sharedRead = ((readerId + currentStep) % 7 != 6) || (currentStep % 2 == 0);
-                          inSharedReadDispatch.set(sharedRead);
-                          try {
-                            runDispatcherReadStep(dispatcher, externalIdText, readerId, currentStep);
-                          } finally {
-                            inSharedReadDispatch.remove();
-                          }
-                        }
-                      } catch (Throwable error) {
-                        failure.compareAndSet(null, error);
+                        runDispatcherReadStep(dispatcher, externalIdText, readerId, currentStep);
+                      } finally {
+                        inSharedReadDispatch.remove();
                       }
-                    }));
+                    }
+                  } catch (Throwable error) {
+                    failure.compareAndSet(null, error);
+                  }
+                }));
           }
 
           List<Future<?>> writers = new ArrayList<>();
           for (int w = 0; w < 3; w++) {
             final int writerId = w;
             writers.add(
-                pool.submit(
-                    () -> {
-                      startGate.await();
-                      for (int iter = 0; iter < 10; iter++) {
-                        runDispatcherWriteStep(dispatcher, writerId, iter);
-                      }
-                      return null;
-                    }));
+                pool.submit(() -> {
+                  startGate.await();
+                  for (int iter = 0; iter < 10; iter++) {
+                    runDispatcherWriteStep(dispatcher, writerId, iter);
+                  }
+                  return null;
+                }));
           }
 
           startGate.countDown();
@@ -1407,7 +1333,8 @@ class CppSymbolIndexTest {
               cursor == null
                   ? Map.of("page", Map.of("limit", pageLimit))
                   : Map.of("page", Map.of("limit", pageLimit, "cursor", cursor));
-          Map<String, Object> page = (Map<String, Object>) dispatcher.dispatch("symbol.list", params);
+          Map<String, Object> page =
+              (Map<String, Object>) dispatcher.dispatch("symbol.list", params);
           List<Map<String, Object>> items = (List<Map<String, Object>>) page.get("items");
           for (Map<String, Object> item : items) {
             String name = String.valueOf(item.get("name"));
@@ -1469,9 +1396,7 @@ class CppSymbolIndexTest {
             (Map<String, Object>)
                 dispatcher.dispatch(
                     "decompilation.get",
-                    Map.of(
-                        "selector", Map.of("entry", "ram:00010020"),
-                        "format", format));
+                    Map.of("selector", Map.of("entry", "ram:00010020"), "format", format));
         assertEquals(Boolean.TRUE, decomp.get("completed"));
         if ("document".equals(format)) {
           List<?> lines = (List<?>) decomp.get("lines");
@@ -1486,8 +1411,7 @@ class CppSymbolIndexTest {
                     Map.of("selector", Map.of("address", "ram:00010000", "type", "eol")));
         String text = String.valueOf(comment.get("text"));
         assertTrue(
-            text.startsWith("COMMITTED_"),
-            "Observed uncommitted or rolled-back comment: " + text);
+            text.startsWith("COMMITTED_"), "Observed uncommitted or rolled-back comment: " + text);
       }
       default -> {
         Map<String, Object> batch =
@@ -1621,9 +1545,7 @@ class CppSymbolIndexTest {
   }
 
   private static void assertPaginatedParity(
-      SymbolServiceImpl liveService,
-      SymbolServiceImpl snapshotService,
-      SymbolQuery baseQuery) {
+      SymbolServiceImpl liveService, SymbolServiceImpl snapshotService, SymbolQuery baseQuery) {
     String liveCursor = baseQuery.cursor();
     String snapshotCursor = baseQuery.cursor();
     int pages = 0;
@@ -1677,26 +1599,24 @@ class CppSymbolIndexTest {
   }
 
   private static void populateBatchDemangleFixture(ProgramHolder holder) {
-    holder.inTransaction(
-        program -> {
-          program.setExecutableFormat("Executable and Linking Format (ELF)");
-          Address base = initCodeBlock(program, 0x700000L, 0x1000);
-          FunctionManager fm = program.getFunctionManager();
-          SymbolTable st = program.getSymbolTable();
-          createRetFunction(fm, "_ZN6engine4core6Parser5parseEPKc", base);
-          createRetFunction(fm, "_ZN6engine4core6Parser5resetEv", base.add(0x20));
-          st.createLabel(base.add(0x40), "_ZN6engine7versionE", SourceType.IMPORTED);
-          st.createLabel(base.add(0x60), "_Z999broken_symbol$$$", SourceType.IMPORTED);
-          createRetFunction(fm, "plain_entry", base.add(0x80));
-        });
+    holder.inTransaction(program -> {
+      program.setExecutableFormat("Executable and Linking Format (ELF)");
+      Address base = initCodeBlock(program, 0x700000L, 0x1000);
+      FunctionManager fm = program.getFunctionManager();
+      SymbolTable st = program.getSymbolTable();
+      createRetFunction(fm, "_ZN6engine4core6Parser5parseEPKc", base);
+      createRetFunction(fm, "_ZN6engine4core6Parser5resetEv", base.add(0x20));
+      st.createLabel(base.add(0x40), "_ZN6engine7versionE", SourceType.IMPORTED);
+      st.createLabel(base.add(0x60), "_Z999broken_symbol$$$", SourceType.IMPORTED);
+      createRetFunction(fm, "plain_entry", base.add(0x80));
+    });
   }
 
   private static List<String> summarizeSymbols(
       app.byteland.ghidra.service.symbol.SymbolService symbolService) {
     Page<SymbolResource> page =
         symbolService.listSymbols(
-            new SymbolQuery(
-                UNBOUNDED_SCAN, null, null, null, null, null, true, 100, null));
+            new SymbolQuery(UNBOUNDED_SCAN, null, null, null, null, null, true, 100, null));
     List<String> summary = new ArrayList<>();
     for (SymbolResource item : page.items()) {
       summary.add(
@@ -1730,8 +1650,7 @@ class CppSymbolIndexTest {
 
   private static Function createRetFunction(FunctionManager fm, String name, Address entry)
       throws Exception {
-    return fm.createFunction(
-        name, entry, new AddressSet(entry, entry), SourceType.IMPORTED);
+    return fm.createFunction(name, entry, new AddressSet(entry, entry), SourceType.IMPORTED);
   }
 
   private static void endAmbientTransaction(GhidraScript script) {

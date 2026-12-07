@@ -71,7 +71,9 @@ class AgentClientOutboundUrlTest {
   }
 
   @Test
-  @DisplayName("Matches WebSocketHandshakeValidator rejection for plain and percent-encoded token query parameters")
+  @DisplayName(
+      "Matches WebSocketHandshakeValidator rejection for plain and percent-encoded token query"
+          + " parameters")
   void matchesHandshakeValidatorForQueryTokens() {
     AgentConfig serverConfig = AgentConfig.fromArgs("port=8765", "session_id=server-check");
     Map<String, String> validHeaders =
@@ -115,15 +117,14 @@ class AgentClientOutboundUrlTest {
             "ws_url=ws://127.0.0.1:" + unusedPort + "/ws/agent?foo=marker-query-param",
             "session_id=outbound-fail");
 
-    try (AgentDispatcher dispatcher = new AgentDispatcher(stubBridgeServices(), config.sessionId())) {
+    try (AgentDispatcher dispatcher =
+        new AgentDispatcher(stubBridgeServices(), config.sessionId())) {
       AgentClient client =
           new AgentClient(
               config, dispatcher, new AgentClient.LifecycleListener() {}, Duration.ofSeconds(2));
       IOException failure = assertThrows(IOException.class, client::connect);
       assertTrue(
-          failure
-              .getMessage()
-              .contains("ws://127.0.0.1:" + unusedPort + "/ws/agent?<redacted>"));
+          failure.getMessage().contains("ws://127.0.0.1:" + unusedPort + "/ws/agent?<redacted>"));
       assertFalse(failure.getMessage().contains("marker-query-param"));
       assertTrue(failure.getCause() != null);
     }
@@ -136,26 +137,25 @@ class AgentClientOutboundUrlTest {
       rejectServer.bind(new InetSocketAddress("127.0.0.1", 0));
       int port = rejectServer.getLocalPort();
       Thread responder =
-          new Thread(
-              () -> {
-                while (!rejectServer.isClosed()) {
-                  try (var socket = rejectServer.accept()) {
-                    WebSocketHandshake.readHandshake(
-                        socket, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
-                    WebSocketHandshake.writeHttpResponse(
-                        socket.getOutputStream(),
-                        401,
-                        "Unauthorized",
-                        java.util.List.of("Connection: close"),
-                        null);
-                    WebSocketHandshake.closeAfterHttpError(socket, 250, 8192);
-                  } catch (IOException ignored) {
-                    if (rejectServer.isClosed()) {
-                      break;
-                    }
-                  }
+          new Thread(() -> {
+            while (!rejectServer.isClosed()) {
+              try (var socket = rejectServer.accept()) {
+                WebSocketHandshake.readHandshake(
+                    socket, System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
+                WebSocketHandshake.writeHttpResponse(
+                    socket.getOutputStream(),
+                    401,
+                    "Unauthorized",
+                    java.util.List.of("Connection: close"),
+                    null);
+                WebSocketHandshake.closeAfterHttpError(socket, 250, 8192);
+              } catch (IOException ignored) {
+                if (rejectServer.isClosed()) {
+                  break;
                 }
-              });
+              }
+            }
+          });
       responder.setDaemon(true);
       responder.start();
 
@@ -167,7 +167,8 @@ class AgentClientOutboundUrlTest {
         AgentClient client =
             new AgentClient(
                 config, dispatcher, new AgentClient.LifecycleListener() {}, Duration.ofSeconds(5));
-        IOException failure = assertThrows(IOException.class, () -> client.openSession(() -> false));
+        IOException failure =
+            assertThrows(IOException.class, () -> client.openSession(() -> false));
         assertTrue(failure.getMessage().contains("ws://127.0.0.1:" + port + "/ws/agent"));
         boolean found401 = false;
         for (Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {

@@ -48,7 +48,15 @@ final class SymbolListQueries {
         context.cppSymbols().symbolSnapshotIfCurrent(program, iterationStart);
     if (snapshot != null) {
       return listFromSnapshot(
-          snapshot, program, range, cursor, iterationStart, normalizedName, filterAddress, query, scan);
+          snapshot,
+          program,
+          range,
+          cursor,
+          iterationStart,
+          normalizedName,
+          filterAddress,
+          query,
+          scan);
     }
 
     SymbolIterator symbols = program.getSymbolTable().getSymbolIterator(iterationStart, true);

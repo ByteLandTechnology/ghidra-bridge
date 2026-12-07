@@ -108,8 +108,14 @@ The Python script builds its own x86-64 ELF test binary and symbol map without e
 
 ## Quality Checks
 
+To format Java and Python files in place before verification, run:
+
+```bash
+bash .github/scripts/verify-formatting.sh --fix
+```
+
 CI runs verification across Linux, macOS, and Windows on x86-64 and ARM64.
-Before you submit a change, run the local lint, hygiene, and verification checks.
+Before you submit a change, run the local lint, hygiene, formatting, and verification checks.
 
 On Linux and macOS:
 
@@ -117,17 +123,21 @@ On Linux and macOS:
 actionlint
 shellcheck .github/scripts/*.sh
 bash .github/scripts/verify-repository-hygiene.sh
+bash .github/scripts/verify-formatting.sh
 ./gradlew --no-daemon clean verify
 python3 tests/function_mutation_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
+python3 tests/list_scopes_and_relations_regression.py "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
 python3 tests/release_archive_reproducibility.py
 ```
 
-On Windows in PowerShell (run the hygiene script in Git Bash):
+On Windows in PowerShell (run `.sh` scripts in Git Bash):
 
 ```powershell
 bash .github/scripts/verify-repository-hygiene.sh
+bash .github/scripts/verify-formatting.sh
 .\gradlew.bat --no-daemon clean verify
 python tests/function_mutation_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
+python tests/list_scopes_and_relations_regression.py "$env:GHIDRA_INSTALL_DIR\support\analyzeHeadless.bat"
 ```
 
 To check module import boundaries without a Ghidra installation, run:
@@ -139,13 +149,14 @@ To check module import boundaries without a Ghidra installation, run:
 The verification tasks check:
 - **Workflows and Shell Scripts**: `actionlint` and `shellcheck` check GitHub Actions workflows, composite actions, and shell scripts.
 - **Repository Hygiene**: `verify-repository-hygiene.sh` checks tracked files, duplicates, the `docs/api.md` method count, SHA-pinned GitHub Actions, URLs, and MCP tool names.
+- **Formatting**: `verify-formatting.sh` checks `google-java-format` style, the 100-character Java line limit, and `ruff` rules on `tests/`.
 - **Unit Tests**: `check` runs JUnit tests across all Java modules.
 - **Architecture**: `verifyArchitecture` verifies that only adapter and launcher import Ghidra classes.
 - **Contract Drift**: `verifyApiContracts` verifies that contracts match code.
 - **MCP Documentation**: `verifyMcpDocumentation` checks `docs/mcp-tools.json`, the nine guides, and MCP Javadocs.
 - **Script Validation**: `compileGeneratedScripts` verifies that generated scripts compile.
 - **Distribution**: `verifyDistribution` verifies the contents of `build/ghidra-script/`.
-- **Headless Regression**: `function_mutation_regression.py` verifies function mutations in headless Ghidra.
+- **Headless Regression**: `function_mutation_regression.py` and `list_scopes_and_relations_regression.py` verify function mutations, scoped list queries, and relation fields in headless Ghidra.
 
 ### Test Timeouts, Debugging, and Failure Reports
 

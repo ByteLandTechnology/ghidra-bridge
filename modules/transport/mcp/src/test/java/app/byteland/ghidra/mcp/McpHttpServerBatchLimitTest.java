@@ -54,14 +54,21 @@ class McpHttpServerBatchLimitTest {
   private static final String HEX_64K = "ab".repeat(65_536);
 
   private static final String SINGLE_SCAN_BATCH_JSON =
-      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"ghidra_batch\",\"arguments\":{\"operation\":\"execute\",\"params\":{\"items\":[{\"id\":\"scan-0\",\"method\":\"code_unit.list\",\"arguments\":{\"scan\":{\"range\":{\"start\":\"ram:00100000\",\"end\":\"ram:7fffffff\"},\"timeout_ms\":100},\"page\":{\"limit\":10}}}]}}}}";
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":"
+          + "{\"name\":\"ghidra_batch\",\"arguments\":{\"operation\":\"execute\",\"params\":"
+          + "{\"items\":[{\"id\":\"scan-0\",\"method\":\"code_unit.list\",\"arguments\":"
+          + "{\"scan\":{\"range\":{\"start\":\"ram:00100000\",\"end\":\"ram:7fffffff\"},"
+          + "\"timeout_ms\":100},\"page\":{\"limit\":10}}}]}}}}";
 
   private static final String SINGLE_MEMORY_BATCH_JSON =
-      "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"ghidra_batch\",\"arguments\":{\"operation\":\"execute\",\"params\":{\"items\":[{\"id\":\"m-0\",\"method\":\"memory.read\",\"arguments\":{\"selector\":{\"address\":\"ram:00100000\"},\"length\":65536,\"encoding\":\"hex\"}}]}}}}";
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":"
+          + "{\"name\":\"ghidra_batch\",\"arguments\":{\"operation\":\"execute\",\"params\":"
+          + "{\"items\":[{\"id\":\"m-0\",\"method\":\"memory.read\",\"arguments\":"
+          + "{\"selector\":{\"address\":\"ram:00100000\"},\"length\":65536,"
+          + "\"encoding\":\"hex\"}}]}}}}";
 
   @Test
-  void memoryReadBatchesStreamValidResponsesAndBoundOversizedBatchesOverMcpHttp()
-      throws Exception {
+  void memoryReadBatchesStreamValidResponsesAndBoundOversizedBatchesOverMcpHttp() throws Exception {
     AtomicInteger memoryReads = new AtomicInteger();
     MemoryService memory =
         proxy(
@@ -74,7 +81,8 @@ class McpHttpServerBatchLimitTest {
             });
 
     try (TestMcpServer harness =
-        startServer(memory, unused(ListingService.class), unused(CommentService.class), System::nanoTime)) {
+        startServer(
+            memory, unused(ListingService.class), unused(CommentService.class), System::nanoTime)) {
       HttpResponse<byte[]> singleResponse = harness.postRaw(SINGLE_MEMORY_BATCH_JSON);
       assertEquals(200, singleResponse.statusCode());
       assertEquals(
@@ -168,7 +176,8 @@ class McpHttpServerBatchLimitTest {
             });
 
     try (TestMcpServer harness =
-        startServer(unused(MemoryService.class), listing, unused(CommentService.class), fakeNanos::get)) {
+        startServer(
+            unused(MemoryService.class), listing, unused(CommentService.class), fakeNanos::get)) {
       // Verify exact single-item scan payload from the specification succeeds when within budget.
       fakeNanos.set(10_000_000L);
       HttpResponse<byte[]> singleScan = harness.postRaw(SINGLE_SCAN_BATCH_JSON);
@@ -185,27 +194,27 @@ class McpHttpServerBatchLimitTest {
 
       String eightItemScanBatch = buildScanBatchRequestJson(2, 8, 100);
       CompletableFuture<HttpResponse<byte[]>> batchFuture =
-          CompletableFuture.supplyAsync(
-              () -> {
-                try {
-                  return harness.postRaw(eightItemScanBatch);
-                } catch (Exception ex) {
-                  throw new RuntimeException(ex);
-                }
-              });
+          CompletableFuture.supplyAsync(() -> {
+            try {
+              return harness.postRaw(eightItemScanBatch);
+            } catch (Exception ex) {
+              throw new RuntimeException(ex);
+            }
+          });
 
       assertTrue(secondScanEntered.await(5, TimeUnit.SECONDS));
       String sessionGetJson =
-          "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"tools/call\",\"params\":{\"name\":\"ghidra_bridge\",\"arguments\":{\"operation\":\"get\",\"params\":{}}}}";
+          "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"tools/call\",\"params\":"
+              + "{\"name\":\"ghidra_bridge\",\"arguments\":{\"operation\":\"get\","
+              + "\"params\":{}}}}";
       CompletableFuture<HttpResponse<byte[]>> sessionFuture =
-          CompletableFuture.supplyAsync(
-              () -> {
-                try {
-                  return harness.postRaw(sessionGetJson);
-                } catch (Exception ex) {
-                  throw new RuntimeException(ex);
-                }
-              });
+          CompletableFuture.supplyAsync(() -> {
+            try {
+              return harness.postRaw(sessionGetJson);
+            } catch (Exception ex) {
+              throw new RuntimeException(ex);
+            }
+          });
 
       releaseSecondScan.countDown();
 
@@ -242,7 +251,8 @@ class McpHttpServerBatchLimitTest {
             CommentService.class,
             (method, args) ->
                 Page.of(
-                    List.of(new CommentResource("ram:00100000", CommentResource.Type.EOL, hugeText)),
+                    List.of(
+                        new CommentResource("ram:00100000", CommentResource.Type.EOL, hugeText)),
                     2,
                     null));
 
@@ -253,7 +263,9 @@ class McpHttpServerBatchLimitTest {
             oversizedComments,
             System::nanoTime)) {
       String requestJson =
-          "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"ghidra_comment\",\"arguments\":{\"operation\":\"get\",\"params\":{\"selector\":{\"address\":\"ram:00100000\",\"type\":\"eol\"}}}}}";
+          "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":"
+              + "{\"name\":\"ghidra_comment\",\"arguments\":{\"operation\":\"get\","
+              + "\"params\":{\"selector\":{\"address\":\"ram:00100000\",\"type\":\"eol\"}}}}}";
       HttpResponse<byte[]> response = harness.postRaw(requestJson);
       assertEquals(200, response.statusCode());
       Map<String, Object> toolResult = unwrapResult(response);

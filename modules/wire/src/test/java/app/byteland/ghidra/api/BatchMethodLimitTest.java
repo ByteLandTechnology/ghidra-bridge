@@ -63,14 +63,18 @@ class BatchMethodLimitTest {
               return new MemoryResource(
                   "ram:00100000", new ByteSequence(ByteSequence.Encoding.HEX, HEX_64K, 65_536));
             });
-    ApiRegistry registry = registryWith(memory, unused(ListingService.class),
-        unused(DecompilationService.class), unused(CommentService.class),
-        passthroughTransactions(new AtomicBoolean(), new AtomicBoolean()), System::nanoTime);
+    ApiRegistry registry =
+        registryWith(
+            memory,
+            unused(ListingService.class),
+            unused(DecompilationService.class),
+            unused(CommentService.class),
+            passthroughTransactions(new AtomicBoolean(), new AtomicBoolean()),
+            System::nanoTime);
 
     List<Map<String, Object>> validMediumItems = memoryReadItems(62);
     Object validResult = registry.dispatch("batch.execute", Map.of("items", validMediumItems));
-    int serializedValidBytes =
-        JsonUtil.toJson(validResult).getBytes(StandardCharsets.UTF_8).length;
+    int serializedValidBytes = JsonUtil.toJson(validResult).getBytes(StandardCharsets.UTF_8).length;
     assertTrue(serializedValidBytes <= BatchMethod.MAX_RESPONSE_BYTES);
     assertEquals(62, readCalls.get());
 
@@ -193,8 +197,7 @@ class BatchMethodLimitTest {
             "comment.upsert",
             "arguments",
             Map.of(
-                "resource",
-                Map.of("address", "ram:00100000", "type", "eol", "text", "mutated"))));
+                "resource", Map.of("address", "ram:00100000", "type", "eol", "text", "mutated"))));
     items.addAll(memoryReadItems(70));
 
     ApiException error =
@@ -202,8 +205,7 @@ class BatchMethodLimitTest {
             ApiException.class,
             () ->
                 registry.dispatch(
-                    "batch.execute",
-                    Map.of("transaction_mode", "all_or_none", "items", items)));
+                    "batch.execute", Map.of("transaction_mode", "all_or_none", "items", items)));
 
     assertEquals(409, error.status());
     assertEquals("batch_rolled_back", error.error().code());
@@ -354,8 +356,7 @@ class BatchMethodLimitTest {
               }
               return Page.of(
                   List.of(
-                      new CommentResource(
-                          query.scan().start(), CommentResource.Type.EOL, "note")),
+                      new CommentResource(query.scan().start(), CommentResource.Type.EOL, "note")),
                   2,
                   null);
             });
@@ -378,8 +379,7 @@ class BatchMethodLimitTest {
                 "comment.upsert",
                 "arguments",
                 Map.of(
-                    "resource",
-                    Map.of("address", "ram:00100000", "type", "eol", "text", "first"))),
+                    "resource", Map.of("address", "ram:00100000", "type", "eol", "text", "first"))),
             Map.of(
                 "id",
                 "c-1",
@@ -686,9 +686,7 @@ class BatchMethodLimitTest {
                     "scan",
                     Map.of("timeout_ms", 60_000),
                     "projection",
-                    Map.of(
-                        "fields",
-                        List.of("entry", "name", "namespace", "demangled_name")))));
+                    Map.of("fields", List.of("entry", "name", "namespace", "demangled_name")))));
     Object metaResult =
         registry.dispatch(
             "batch.execute", Map.of("transaction_mode", "per_item", "items", metaItems));
@@ -708,10 +706,7 @@ class BatchMethodLimitTest {
               "reference.list",
               "arguments",
               Map.of(
-                  "filter",
-                  Map.of("to", addr, "direction", "to"),
-                  "page",
-                  Map.of("limit", 25))));
+                  "filter", Map.of("to", addr, "direction", "to"), "page", Map.of("limit", 25))));
       xrefWaveItems.add(
           Map.of(
               "id",
@@ -816,10 +811,7 @@ class BatchMethodLimitTest {
         "decompilation.get",
         "arguments",
         Map.of(
-            "selector",
-            Map.of("entry", "ram:00100000"),
-            "scan",
-            Map.of("timeout_ms", timeoutMs)));
+            "selector", Map.of("entry", "ram:00100000"), "scan", Map.of("timeout_ms", timeoutMs)));
   }
 
   private static TransactionRunner passthroughTransactions(
@@ -901,7 +893,8 @@ class BatchMethodLimitTest {
         type,
         (method, args) -> {
           if ("close".equals(method)) return null;
-          throw new AssertionError("Unexpected service call: " + type.getSimpleName() + "." + method);
+          throw new AssertionError(
+              "Unexpected service call: " + type.getSimpleName() + "." + method);
         });
   }
 

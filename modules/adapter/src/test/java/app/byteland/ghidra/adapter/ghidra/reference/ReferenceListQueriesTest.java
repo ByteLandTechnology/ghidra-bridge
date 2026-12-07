@@ -123,7 +123,8 @@ class ReferenceListQueriesTest {
     fixture.modificationNumber.incrementAndGet();
     assertEquals(
         10,
-        queries.listReferences(null, "ram:00400000", null, "to", 10, initial.nextCursor())
+        queries
+            .listReferences(null, "ram:00400000", null, "to", 10, initial.nextCursor())
             .items()
             .size());
   }
@@ -137,7 +138,8 @@ class ReferenceListQueriesTest {
             new ReferenceCursorKey("space\"quote\\slash\t", "Stack:-0x10", "DATA\n", 10));
     for (ReferenceCursorKey sample : samples) {
       String expected =
-          JsonUtil.toJson(List.of(sample.from(), sample.to(), sample.type(), sample.operandIndex()));
+          JsonUtil.toJson(
+              List.of(sample.from(), sample.to(), sample.type(), sample.operandIndex()));
       assertEquals(expected, sample.encoded());
       assertEquals(sample, ReferenceCursorKey.decode(sample.encoded()));
     }
@@ -228,7 +230,8 @@ class ReferenceListQueriesTest {
               described));
     }
     ReferenceListQueries queries =
-        new ReferenceListQueries(sessionWithReferences(incoming, new Reference[0], new AtomicInteger()));
+        new ReferenceListQueries(
+            sessionWithReferences(incoming, new Reference[0], new AtomicInteger()));
 
     Page<ReferenceResource> page =
         queries.listReferences(null, "ram:00500000", null, "to", 25, null);
@@ -378,7 +381,8 @@ class ReferenceListQueriesTest {
                       default -> throw new AssertionError(method.getName());
                     });
 
-    ReferenceListQueries queries = new ReferenceListQueries(new GhidraSession(new TestScript(program)));
+    ReferenceListQueries queries =
+        new ReferenceListQueries(new GhidraSession(new TestScript(program)));
     AddressScanOptions defaultScan =
         new AddressScanOptions(null, null, AddressScanOptions.DEFAULT_TIMEOUT_MS);
     FlowOverrideScope scope = new FlowOverrideScope.FunctionScope("ram:00401000");
@@ -391,8 +395,7 @@ class ReferenceListQueriesTest {
     assertEquals("callee_one", page1.items().getFirst().toFunction().name());
 
     Page<ReferenceResource> page2 =
-        queries.listReferences(
-            null, null, null, "from", scope, defaultScan, 2, page1.nextCursor());
+        queries.listReferences(null, null, null, "from", scope, defaultScan, 2, page1.nextCursor());
     assertEquals(1, page2.items().size());
     assertEquals("ram:00401010", page2.items().getFirst().from());
     assertEquals("callee_two", page2.items().getFirst().toFunction().name());

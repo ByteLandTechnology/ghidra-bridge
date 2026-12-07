@@ -74,11 +74,7 @@ class DecompilerPoolTest {
 
   @Test
   void closedPoolRejectsAcquireAndIgnoresNullProgramRelease() {
-    DecompilerPool pool =
-        new DecompilerPool(
-            1,
-            DecompInterface::new,
-            decompiler -> {});
+    DecompilerPool pool = new DecompilerPool(1, DecompInterface::new, decompiler -> {});
     Function function =
         (Function)
             Proxy.newProxyInstance(

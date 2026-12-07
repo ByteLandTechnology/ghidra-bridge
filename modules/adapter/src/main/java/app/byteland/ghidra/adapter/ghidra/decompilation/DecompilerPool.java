@@ -80,8 +80,7 @@ public final class DecompilerPool implements AutoCloseable {
     if (body == null || body.isEmpty()) {
       return null;
     }
-    DecompileResults results =
-        decompile(function, DecompilationService.DEFAULT_TIMEOUT_MS, false);
+    DecompileResults results = decompile(function, DecompilationService.DEFAULT_TIMEOUT_MS, false);
     return results != null && results.decompileCompleted() ? results.getHighFunction() : null;
   }
 

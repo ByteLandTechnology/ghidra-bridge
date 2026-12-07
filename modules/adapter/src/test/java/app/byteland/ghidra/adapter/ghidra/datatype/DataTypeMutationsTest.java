@@ -294,8 +294,7 @@ class DataTypeMutationsTest {
                 "struct",
                 "rename_fields",
                 List.of(
-                    Map.of(
-                        "offset", 0, "new_name", "reserved_0", "comment", "reserved byte")))));
+                    Map.of("offset", 0, "new_name", "reserved_0", "comment", "reserved byte")))));
 
     DataTypeResource annotated = service.getDataType("/Test/Slots");
     DataTypeResource.Field slotZero = findFieldByOffset(annotated, 0);
@@ -378,53 +377,44 @@ class DataTypeMutationsTest {
                     Map.of("name", "first", "offset", 0, "data_type", named("uint")),
                     Map.of("name", "second", "offset", 6, "data_type", named("uint"))))));
 
-    assertBadRequest(
-        () ->
-            registry.dispatch(
-                "data_type.patch",
+    assertBadRequest(() ->
+        registry.dispatch(
+            "data_type.patch",
+            Map.of(
+                "selector",
+                Map.of("path", "/Test/Overlap"),
+                "patch",
                 Map.of(
-                    "selector",
-                    Map.of("path", "/Test/Overlap"),
-                    "patch",
-                    Map.of(
-                        "kind",
-                        "struct",
-                        "add_fields",
-                        List.of(
-                            Map.of(
-                                "name", "collide", "offset", 0, "data_type", named("byte")))))));
+                    "kind",
+                    "struct",
+                    "add_fields",
+                    List.of(Map.of("name", "collide", "offset", 0, "data_type", named("byte")))))));
 
-    assertBadRequest(
-        () ->
-            registry.dispatch(
-                "data_type.patch",
+    assertBadRequest(() ->
+        registry.dispatch(
+            "data_type.patch",
+            Map.of(
+                "selector",
+                Map.of("path", "/Test/Overlap"),
+                "patch",
                 Map.of(
-                    "selector",
-                    Map.of("path", "/Test/Overlap"),
-                    "patch",
-                    Map.of(
-                        "kind",
-                        "struct",
-                        "add_fields",
-                        List.of(
-                            Map.of(
-                                "name", "spill", "offset", 4, "data_type", named("uint")))))));
+                    "kind",
+                    "struct",
+                    "add_fields",
+                    List.of(Map.of("name", "spill", "offset", 4, "data_type", named("uint")))))));
 
-    assertBadRequest(
-        () ->
-            registry.dispatch(
-                "data_type.patch",
+    assertBadRequest(() ->
+        registry.dispatch(
+            "data_type.patch",
+            Map.of(
+                "selector",
+                Map.of("path", "/Test/Overlap"),
+                "patch",
                 Map.of(
-                    "selector",
-                    Map.of("path", "/Test/Overlap"),
-                    "patch",
-                    Map.of(
-                        "kind",
-                        "struct",
-                        "update_fields",
-                        List.of(
-                            Map.of(
-                                "name", "first", "data_type", named("ulonglong")))))));
+                    "kind",
+                    "struct",
+                    "update_fields",
+                    List.of(Map.of("name", "first", "data_type", named("ulonglong")))))));
 
     // Verify initial fields stay unchanged after all rejected patches.
     DataTypeResource unchanged = service.getDataType("/Test/Overlap");
@@ -449,13 +439,7 @@ class DataTypeMutationsTest {
                 "ValueUnion",
                 "fields",
                 List.of(
-                    Map.of(
-                        "name",
-                        "as_u32",
-                        "data_type",
-                        named("uint"),
-                        "comment",
-                        "32-bit view"),
+                    Map.of("name", "as_u32", "data_type", named("uint"), "comment", "32-bit view"),
                     Map.of("name", "as_u64", "data_type", named("ulonglong"))))));
 
     DataTypeResource createdUnion = service.getDataType("/Test/ValueUnion");
@@ -595,22 +579,20 @@ class DataTypeMutationsTest {
         DataTypeReference.pointerTo(DataTypeReference.named("/Test/Node")), next.dataType());
 
     // Invalid initial fields (union rejects `offset`) must remove the new union.
-    assertBadRequest(
-        () ->
-            registry.dispatch(
-                "data_type.create",
+    assertBadRequest(() ->
+        registry.dispatch(
+            "data_type.create",
+            Map.of(
+                "resource",
                 Map.of(
-                    "resource",
-                    Map.of(
-                        "kind",
-                        "union",
-                        "category_path",
-                        "/Test",
-                        "name",
-                        "BrokenUnion",
-                        "fields",
-                        List.of(
-                            Map.of("name", "bad", "offset", 0, "data_type", named("uint")))))));
+                    "kind",
+                    "union",
+                    "category_path",
+                    "/Test",
+                    "name",
+                    "BrokenUnion",
+                    "fields",
+                    List.of(Map.of("name", "bad", "offset", 0, "data_type", named("uint")))))));
     assertNull(manager.getDataType("/Test/BrokenUnion"));
   }
 
@@ -642,7 +624,8 @@ class DataTypeMutationsTest {
                 "name",
                 "Holder",
                 "fields",
-                List.of(Map.of("name", "handle", "offset", 0, "data_type", named("/Test/Handle"))))));
+                List.of(
+                    Map.of("name", "handle", "offset", 0, "data_type", named("/Test/Handle"))))));
 
     assertEquals(4, service.getDataType("/Test/Holder").size());
 
@@ -679,7 +662,8 @@ class DataTypeMutationsTest {
                   "base_type",
                   named("ushort"))));
     }
-    assertEquals(DataTypeReference.named("/ushort"), service.getDataType("/Test/Handle").baseType());
+    assertEquals(
+        DataTypeReference.named("/ushort"), service.getDataType("/Test/Handle").baseType());
 
     // Function `upsert` keeps its prior behavior.
     registry.dispatch(
@@ -722,39 +706,36 @@ class DataTypeMutationsTest {
                 "base_type",
                 named("/Test/Handle"))));
 
-    assertBadRequest(
-        () ->
-            registry.dispatch(
-                "data_type.patch",
+    assertBadRequest(() ->
+        registry.dispatch(
+            "data_type.patch",
+            Map.of(
+                "selector",
+                Map.of("path", "/Test/Handle"),
+                "patch",
+                Map.of("kind", "typedef", "base_type", named("/Test/Handle")))));
+    assertBadRequest(() ->
+        registry.dispatch(
+            "data_type.patch",
+            Map.of(
+                "selector",
+                Map.of("path", "/Test/Handle"),
+                "patch",
+                Map.of("kind", "typedef", "base_type", named("/Test/SubHandle")))));
+    assertBadRequest(() ->
+        registry.dispatch(
+            "data_type.upsert",
+            Map.of(
+                "resource",
                 Map.of(
-                    "selector",
-                    Map.of("path", "/Test/Handle"),
-                    "patch",
-                    Map.of("kind", "typedef", "base_type", named("/Test/Handle")))));
-    assertBadRequest(
-        () ->
-            registry.dispatch(
-                "data_type.patch",
-                Map.of(
-                    "selector",
-                    Map.of("path", "/Test/Handle"),
-                    "patch",
-                    Map.of("kind", "typedef", "base_type", named("/Test/SubHandle")))));
-    assertBadRequest(
-        () ->
-            registry.dispatch(
-                "data_type.upsert",
-                Map.of(
-                    "resource",
-                    Map.of(
-                        "kind",
-                        "typedef",
-                        "category_path",
-                        "/Test",
-                        "name",
-                        "Handle",
-                        "base_type",
-                        Map.of("kind", "pointer", "target", named("/Test/SubHandle"))))));
+                    "kind",
+                    "typedef",
+                    "category_path",
+                    "/Test",
+                    "name",
+                    "Handle",
+                    "base_type",
+                    Map.of("kind", "pointer", "target", named("/Test/SubHandle"))))));
 
     List<String> names = new ArrayList<>();
     Iterator<DataType> allTypes = manager.getAllDataTypes();
@@ -762,21 +743,20 @@ class DataTypeMutationsTest {
     assertFalse(names.stream().anyMatch(path -> path.contains(".conflict")), names::toString);
 
     // Non-typedef path collision on upsert maps to HTTP 400.
-    assertBadRequest(
-        () ->
-            registry.dispatch(
-                "data_type.upsert",
+    assertBadRequest(() ->
+        registry.dispatch(
+            "data_type.upsert",
+            Map.of(
+                "resource",
                 Map.of(
-                    "resource",
-                    Map.of(
-                        "kind",
-                        "typedef",
-                        "category_path",
-                        "/Test",
-                        "name",
-                        "Holder",
-                        "base_type",
-                        named("uint")))));
+                    "kind",
+                    "typedef",
+                    "category_path",
+                    "/Test",
+                    "name",
+                    "Holder",
+                    "base_type",
+                    named("uint")))));
 
     // Verify `DataTypeDependencyException` from `replaceDataType` maps to HTTP 400.
     TypeDef existingTypedef =
@@ -828,7 +808,8 @@ class DataTypeMutationsTest {
                 "size",
                 25_000,
                 "fields",
-                List.of(Map.of("name", "tail_word", "offset", 25_000, "data_type", named("uint"))))));
+                List.of(
+                    Map.of("name", "tail_word", "offset", 25_000, "data_type", named("uint"))))));
     DataTypeResource sparse = service.getDataType("/Test/Sparse");
     assertEquals(25_004, sparse.size());
     assertEquals(1, sparse.fields().size());

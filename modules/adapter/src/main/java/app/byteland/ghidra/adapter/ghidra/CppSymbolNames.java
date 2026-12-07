@@ -231,8 +231,7 @@ public final class CppSymbolNames {
     public static final DecodedSymbol EMPTY = new DecodedSymbol(null, List.of());
 
     public DecodedSymbol {
-      candidates =
-          candidates == null || candidates.isEmpty() ? List.of() : List.copyOf(candidates);
+      candidates = candidates == null || candidates.isEmpty() ? List.of() : List.copyOf(candidates);
     }
   }
 

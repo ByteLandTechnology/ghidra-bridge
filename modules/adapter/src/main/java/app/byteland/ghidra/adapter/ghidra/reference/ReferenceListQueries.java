@@ -69,8 +69,7 @@ final class ReferenceListQueries {
     String normalizedDirection =
         ReferenceQuerySupport.normalizeDirection(direction, fromRaw, toRaw);
     boolean incoming = "to".equals(normalizedDirection);
-    Address fromFilter =
-        fromRaw == null || fromRaw.isBlank() ? null : parseAddress(fromRaw);
+    Address fromFilter = fromRaw == null || fromRaw.isBlank() ? null : parseAddress(fromRaw);
     Address toFilter = toRaw == null || toRaw.isBlank() ? null : parseAddress(toRaw);
     Address primaryAnchor = incoming ? toFilter : fromFilter;
 
@@ -167,8 +166,7 @@ final class ReferenceListQueries {
     }
 
     FunctionManager[] functionManagerHolder = new FunctionManager[1];
-    AddressResource.FunctionSummary[] anchorFunctionHolder =
-        new AddressResource.FunctionSummary[1];
+    AddressResource.FunctionSummary[] anchorFunctionHolder = new AddressResource.FunctionSummary[1];
     boolean[] initialized = new boolean[1];
     Page<ReferenceResource> selected =
         QuerySnapshotCache.slice(
@@ -225,10 +223,9 @@ final class ReferenceListQueries {
     AddressResource.FunctionSummary anchorFunction =
         ReferenceDescriptions.functionSummary(functionManager, anchor);
     Page<ReferenceResource> selected =
-        selector.finish(
-            reference ->
-                ReferenceDescriptions.describe(
-                    reference, functionManager, anchor, canonicalAnchor, anchorFunction));
+        selector.finish(reference ->
+            ReferenceDescriptions.describe(
+                reference, functionManager, anchor, canonicalAnchor, anchorFunction));
     return singleAnchorScannedPage(selected, canonicalAnchor, visitedAny, startedNanos);
   }
 
@@ -325,12 +322,11 @@ final class ReferenceListQueries {
         AddressResource.FunctionSummary anchorFunction =
             ReferenceDescriptions.functionSummary(functionManager, anchor);
         Page<DescribedReference> winners =
-            selector.finish(
-                (reference, encoded) ->
-                    new DescribedReference(
-                        encoded,
-                        ReferenceDescriptions.describe(
-                            reference, functionManager, anchor, anchorCanonical, anchorFunction)));
+            selector.finish((reference, encoded) ->
+                new DescribedReference(
+                    encoded,
+                    ReferenceDescriptions.describe(
+                        reference, functionManager, anchor, anchorCanonical, anchorFunction)));
         for (DescribedReference winner : winners.items()) {
           scan.visit(
               anchorCanonical,

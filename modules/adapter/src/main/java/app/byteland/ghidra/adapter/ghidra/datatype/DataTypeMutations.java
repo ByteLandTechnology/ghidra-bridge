@@ -66,8 +66,7 @@ final class DataTypeMutations {
       case STRUCT -> {
         if (size > DataTypeService.MAX_STRUCT_SIZE) {
           throw new DataTypeMutationValidationException(
-              "/resource/size",
-              "struct size must not exceed " + DataTypeService.MAX_STRUCT_SIZE);
+              "/resource/size", "struct size must not exceed " + DataTypeService.MAX_STRUCT_SIZE);
         }
         candidate = new StructureDataType(path, name, Math.max(size, 0), manager);
       }

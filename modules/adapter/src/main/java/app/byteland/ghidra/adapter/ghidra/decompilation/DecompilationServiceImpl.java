@@ -63,7 +63,9 @@ public final class DecompilationServiceImpl implements DecompilationService {
 
   @Override
   public DecompilationResource decompileFunction(
-      String rawAddress, DecompilationResource.Format format, Integer timeoutMs,
+      String rawAddress,
+      DecompilationResource.Format format,
+      Integer timeoutMs,
       boolean includeComments) {
     int timeout = timeoutMs == null ? DEFAULT_TIMEOUT_MS : timeoutMs;
     if (timeout < 1 || timeout > MAX_TIMEOUT_MS) {
@@ -92,7 +94,9 @@ public final class DecompilationServiceImpl implements DecompilationService {
   }
 
   private DecompilationResource decompile(
-      Function function, int timeoutMs, DecompilationResource.Format format,
+      Function function,
+      int timeoutMs,
+      DecompilationResource.Format format,
       boolean includeComments) {
     long startedAt = nanoTime.getAsLong();
     DecompileResults results = decompilerPool.decompile(function, timeoutMs, includeComments);
@@ -128,11 +132,17 @@ public final class DecompilationServiceImpl implements DecompilationService {
     long elapsedMs = Math.max(0L, nanoTime.getAsLong() - startedAt) / 1_000_000L;
     return new DecompilationResource(
         AddressUtil.canonicalAddress(function.getEntryPoint()),
-        function.getName(), effectiveFormat, completed,
+        function.getName(),
+        effectiveFormat,
+        completed,
         elapsedMs,
-        code, tokens, lines, localVariables,
+        code,
+        tokens,
+        lines,
+        localVariables,
         comments == null ? null : comments.items(),
-        comments == null ? null : comments.complete(), warnings);
+        comments == null ? null : comments.complete(),
+        warnings);
   }
 
   private List<DecompilationResource.Token> renderTokens(ClangTokenGroup markup) {

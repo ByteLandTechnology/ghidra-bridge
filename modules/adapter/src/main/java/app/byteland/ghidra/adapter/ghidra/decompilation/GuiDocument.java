@@ -58,10 +58,10 @@ record GuiDocument(String code, List<Line> lines) {
     return render(function, markup, null);
   }
 
-  static GuiDocument render(
-      Function function, ClangTokenGroup markup, HighFunction highFunction) {
+  static GuiDocument render(Function function, ClangTokenGroup markup, HighFunction highFunction) {
     if (markup == null) return new GuiDocument("", List.of());
-    return renderLines(function, new PrettyPrinter(function, markup, null).getLines(), highFunction);
+    return renderLines(
+        function, new PrettyPrinter(function, markup, null).getLines(), highFunction);
   }
 
   static GuiDocument renderLines(Function function, List<ClangLine> nativeLines) {

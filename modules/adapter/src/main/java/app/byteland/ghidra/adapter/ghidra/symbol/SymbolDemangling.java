@@ -25,46 +25,45 @@ final class SymbolDemangling {
       warmMissingOutsideLock(context, precheckProgram);
     }
 
-    return context.withTransaction(
-        () -> {
-          var program = context.currentProgram();
-          var monitor = context.flatApi().getMonitor();
-          List<Symbol> candidates = new ArrayList<>();
-          var symbols = program.getSymbolTable().getDefinedSymbols();
-          while (symbols.hasNext()) {
-            monitor.checkCancelled();
-            Symbol symbol = symbols.next();
-            if (symbol.isPrimary() && CppSymbolNames.isMangled(symbol.getName())) {
-              candidates.add(symbol);
-            }
+    return context.withTransaction(() -> {
+      var program = context.currentProgram();
+      var monitor = context.flatApi().getMonitor();
+      List<Symbol> candidates = new ArrayList<>();
+      var symbols = program.getSymbolTable().getDefinedSymbols();
+      while (symbols.hasNext()) {
+        monitor.checkCancelled();
+        Symbol symbol = symbols.next();
+        if (symbol.isPrimary() && CppSymbolNames.isMangled(symbol.getName())) {
+          candidates.add(symbol);
+        }
+      }
+      int renamed = 0;
+      int failed = 0;
+      List<String> failures = new ArrayList<>();
+      CppSymbolIndex cppSymbols = context.cppSymbols();
+      for (Symbol symbol : candidates) {
+        monitor.checkCancelled();
+        String name = symbol.getName();
+        boolean applied = false;
+        String error = "No supported C++ name";
+        for (NameCandidate decoded :
+            cppSymbols.lookup(program, name, symbol.getAddress()).candidates()) {
+          try {
+            applied = new NameOnly(name, decoded).applyName(program, symbol.getAddress());
+          } catch (InvalidInputException failure) {
+            error = failure.getMessage();
           }
-          int renamed = 0;
-          int failed = 0;
-          List<String> failures = new ArrayList<>();
-          CppSymbolIndex cppSymbols = context.cppSymbols();
-          for (Symbol symbol : candidates) {
-            monitor.checkCancelled();
-            String name = symbol.getName();
-            boolean applied = false;
-            String error = "No supported C++ name";
-            for (NameCandidate decoded :
-                cppSymbols.lookup(program, name, symbol.getAddress()).candidates()) {
-              try {
-                applied = new NameOnly(name, decoded).applyName(program, symbol.getAddress());
-              } catch (InvalidInputException failure) {
-                error = failure.getMessage();
-              }
-              if (applied) break;
-            }
-            if (applied) {
-              renamed++;
-            } else {
-              failed++;
-              if (failures.size() < 20) failures.add(name + ": " + error);
-            }
-          }
-          return new DemangleResult(renamed, failed, failures);
-        });
+          if (applied) break;
+        }
+        if (applied) {
+          renamed++;
+        } else {
+          failed++;
+          if (failures.size() < 20) failures.add(name + ": " + error);
+        }
+      }
+      return new DemangleResult(renamed, failed, failures);
+    });
   }
 
   private static void warmMissingOutsideLock(GhidraSession context, Program program) {

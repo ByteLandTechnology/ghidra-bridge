@@ -84,8 +84,7 @@ class JsonWriterLimitTest {
 
     ByteArrayOutputStream limitedOut = new ByteArrayOutputStream();
     ApiException streamError =
-        assertThrows(
-            ApiException.class, () -> JsonUtil.writeUtf8(value, limitedOut, oneByteShort));
+        assertThrows(ApiException.class, () -> JsonUtil.writeUtf8(value, limitedOut, oneByteShort));
     assertEquals(413, streamError.status());
     assertEquals("response_too_large", streamError.error().code());
 
@@ -117,7 +116,9 @@ class JsonWriterLimitTest {
     ByteArrayOutputStream zeroByteStream = new ByteArrayOutputStream();
     assertThrows(
         ApiException.class,
-        () -> JsonUtil.writeUtf8(JsonUtil.rawJson(pureAsciiRaw), zeroByteStream, pureAsciiRaw.length() - 1));
+        () ->
+            JsonUtil.writeUtf8(
+                JsonUtil.rawJson(pureAsciiRaw), zeroByteStream, pureAsciiRaw.length() - 1));
     assertEquals(0, zeroByteStream.size());
 
     AtomicBoolean consumed = new AtomicBoolean(false);
@@ -129,6 +130,7 @@ class JsonWriterLimitTest {
           Iterator<String> delegate = List.of("alpha", "beta", "gamma").iterator();
           return delegate;
         };
-    assertEquals("{\"items\":[\"alpha\",\"beta\",\"gamma\"]}", JsonUtil.toJson(Map.of("items", singlePass)));
+    assertEquals(
+        "{\"items\":[\"alpha\",\"beta\",\"gamma\"]}", JsonUtil.toJson(Map.of("items", singlePass)));
   }
 }

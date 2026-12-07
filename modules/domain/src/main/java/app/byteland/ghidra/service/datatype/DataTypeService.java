@@ -3,9 +3,7 @@ package app.byteland.ghidra.service.datatype;
 import app.byteland.ghidra.service.Page;
 import java.util.List;
 
-/**
- * Manages data types, structures, and category hierarchies.
- */
+/** Manages data types, structures, and category hierarchies. */
 public interface DataTypeService {
   int MAX_STRUCT_SIZE = 1_048_576;
   int MAX_DEFINED_COMPONENTS = 1_000;
@@ -42,8 +40,8 @@ public interface DataTypeService {
       String query, String categoryPath, String kind, int limit, String cursor);
 
   /**
-   * Creates a data type in the program data manager.
-   * The operation replaces a function definition or typedef at the same path.
+   * Creates a data type in the program data manager. The operation replaces a function definition
+   * or typedef at the same path.
    *
    * @param categoryPath destination category folder
    * @param kind data type classification kind
@@ -63,8 +61,8 @@ public interface DataTypeService {
   }
 
   /**
-   * Creates a data type in the program data manager with optional initial members.
-   * The operation replaces a function definition or typedef at the same path.
+   * Creates a data type in the program data manager with optional initial members. The operation
+   * replaces a function definition or typedef at the same path.
    *
    * @param categoryPath destination category folder
    * @param kind data type classification kind

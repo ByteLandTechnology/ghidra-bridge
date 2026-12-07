@@ -129,9 +129,7 @@ public final class FunctionDescriptions {
       seenKeys.add(serialization + "\0" + name);
       items.add(
           new FunctionResource.LocalVariableResource(
-              name,
-              GhidraDataTypeReferences.toReference(dataType),
-              describeStorage(storage)));
+              name, GhidraDataTypeReferences.toReference(dataType), describeStorage(storage)));
     }
 
     for (HighSymbol symbol : extraHighSymbols) {
@@ -151,9 +149,7 @@ public final class FunctionDescriptions {
       }
       items.add(
           new FunctionResource.LocalVariableResource(
-              name,
-              GhidraDataTypeReferences.toReference(dataType),
-              describeStorage(storage)));
+              name, GhidraDataTypeReferences.toReference(dataType), describeStorage(storage)));
     }
     return List.copyOf(items);
   }
