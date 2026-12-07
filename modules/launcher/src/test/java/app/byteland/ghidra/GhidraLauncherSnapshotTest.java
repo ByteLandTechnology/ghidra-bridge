@@ -67,7 +67,7 @@ class GhidraLauncherSnapshotTest {
           assertEquals(PosixFilePermissions.fromString("rw-------"), perms);
           assertEquals(-1L, Files.mismatch(sourceJar, activeSnapshot));
         } finally {
-          Files.deleteIfExists(activeSnapshot);
+          deleteSnapshotWithRetry(activeSnapshot);
         }
       }
     }
@@ -81,7 +81,7 @@ class GhidraLauncherSnapshotTest {
       assertTrue(Files.isRegularFile(snapshot));
       assertEquals(-1L, Files.mismatch(validJar, snapshot));
     } finally {
-      Files.deleteIfExists(snapshot);
+      deleteSnapshotWithRetry(snapshot);
     }
 
     Path invalidJar = tempDir.resolve("invalid.jar");
@@ -232,6 +232,32 @@ class GhidraLauncherSnapshotTest {
                 return name.startsWith("ghidra-bridge-runtime-") && name.endsWith(".jar");
               })
           .collect(Collectors.toSet());
+    }
+  }
+
+  private static void deleteSnapshotWithRetry(Path snapshot) throws IOException {
+    if (snapshot == null) {
+      return;
+    }
+    IOException lastFailure = null;
+    for (int attempt = 1; attempt <= 5; attempt++) {
+      try {
+        Files.deleteIfExists(snapshot);
+        return;
+      } catch (IOException failure) {
+        lastFailure = failure;
+        if (attempt < 5) {
+          try {
+            Thread.sleep(25L);
+          } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw failure;
+          }
+        }
+      }
+    }
+    if (lastFailure != null) {
+      throw lastFailure;
     }
   }
 }

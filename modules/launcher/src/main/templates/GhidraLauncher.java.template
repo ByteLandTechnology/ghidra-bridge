@@ -34,6 +34,8 @@ public class __CLASS__ extends GhidraScript {
   private static final String BOOTSTRAP_CLASS_ENTRY = "app/byteland/ghidra/Bootstrap.class";
   private static final int SNAPSHOT_ATTEMPTS = 8;
   private static final long SNAPSHOT_RETRY_DELAY_MILLIS = 100;
+  private static final int DELETE_SNAPSHOT_ATTEMPTS = 5;
+  private static final long DELETE_SNAPSHOT_RETRY_DELAY_MILLIS = 25;
 
   @Override
   public void run() throws Exception {
@@ -165,19 +167,32 @@ public class __CLASS__ extends GhidraScript {
     if (snapshot == null) {
       return;
     }
-    try {
-      Files.deleteIfExists(snapshot);
-    } catch (IOException | SecurityException deletionFailure) {
+    for (int attempt = 1; attempt <= DELETE_SNAPSHOT_ATTEMPTS; attempt++) {
       try {
-        snapshot.toFile().deleteOnExit();
-      } catch (SecurityException ignored) {
-        // deleteOnExit does not guarantee deletion. The message below reports the failure.
+        Files.deleteIfExists(snapshot);
+        return;
+      } catch (SecurityException deletionFailure) {
+        break;
+      } catch (IOException deletionFailure) {
+        if (attempt < DELETE_SNAPSHOT_ATTEMPTS) {
+          try {
+            Thread.sleep(DELETE_SNAPSHOT_RETRY_DELAY_MILLIS);
+          } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            break;
+          }
+        }
       }
-      if (reportFailure) {
-        printerr(
-            "[__LOG_PREFIX__] Could not delete runtime jar snapshot; scheduled for JVM exit: "
-                + snapshot);
-      }
+    }
+    try {
+      snapshot.toFile().deleteOnExit();
+    } catch (SecurityException ignored) {
+      // deleteOnExit does not guarantee deletion. The message below reports the failure.
+    }
+    if (reportFailure) {
+      printerr(
+          "[__LOG_PREFIX__] Could not delete runtime jar snapshot; scheduled for JVM exit: "
+              + snapshot);
     }
   }
 

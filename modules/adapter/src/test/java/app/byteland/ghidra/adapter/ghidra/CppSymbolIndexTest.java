@@ -1066,7 +1066,10 @@ class CppSymbolIndexTest {
                     .addExtFunction("libc.so.6", "puts", null, SourceType.IMPORTED);
             extAddress[0] = ext.getExternalSpaceAddress();
           });
-      assertCanonicalMatchesLegacy(extAddress[0]);
+      assertEquals(
+          AddressUtil.canonicalAddress(
+              extAddress[0].getAddressSpace().getName(), extAddress[0].toString(false)),
+          AddressUtil.canonicalAddress(extAddress[0]));
       assertNull(AddressUtil.canonicalAddress((Address) null));
     }
 

@@ -89,7 +89,11 @@ public final class AddressUtil {
     if (!isHexDigits(offsetPart)) {
       return null;
     }
-    AddressSpace namedSpace = addressFactory.getAddressSpace(value.substring(0, idx));
+    String spaceName = value.substring(0, idx);
+    AddressSpace namedSpace = addressFactory.getAddressSpace(spaceName);
+    if (namedSpace == null && AddressSpace.EXTERNAL_SPACE.getName().equalsIgnoreCase(spaceName)) {
+      namedSpace = AddressSpace.EXTERNAL_SPACE;
+    }
     if (namedSpace == null || namedSpace instanceof SegmentedAddressSpace) {
       return null;
     }
@@ -125,8 +129,13 @@ public final class AddressUtil {
     if (fast != null) {
       return fast;
     }
-    String space = address.getAddressSpace().getName();
-    return canonicalAddress(space, address.toString());
+    AddressSpace addressSpace = address.getAddressSpace();
+    String space = addressSpace.getName();
+    String offset =
+        AddressSpace.EXTERNAL_SPACE.equals(addressSpace)
+            ? address.toString(false)
+            : address.toString();
+    return canonicalAddress(space, offset);
   }
 
   public static String canonicalAddress(String addressSpace, String offsetHex) {
@@ -145,6 +154,23 @@ public final class AddressUtil {
   }
 
   private static Address tryAddressWithDefaultSpace(AddressFactory addressFactory, String value) {
+    int idx = value.indexOf(':');
+    if (idx > 0) {
+      String spaceName = value.substring(0, idx);
+      AddressSpace namedSpace =
+          addressFactory == null ? null : addressFactory.getAddressSpace(spaceName);
+      if (namedSpace == null && AddressSpace.EXTERNAL_SPACE.getName().equalsIgnoreCase(spaceName)) {
+        namedSpace = AddressSpace.EXTERNAL_SPACE;
+      }
+      if (namedSpace == null) {
+        return null;
+      }
+      try {
+        return namedSpace.getAddress(normalizeOffset(value.substring(idx + 1)));
+      } catch (AddressFormatException ignored) {
+        return null;
+      }
+    }
     if (addressFactory == null) {
       return null;
     }
@@ -152,19 +178,8 @@ public final class AddressUtil {
     if (addressSpace == null) {
       return null;
     }
-    int idx = value.indexOf(':');
-    if (idx <= 0) {
-      try {
-        return addressSpace.getAddress(normalizeOffset(value));
-      } catch (AddressFormatException ignored) {
-        return null;
-      }
-    }
     try {
-      AddressSpace namedSpace = addressFactory.getAddressSpace(value.substring(0, idx));
-      return namedSpace == null
-          ? null
-          : namedSpace.getAddress(normalizeOffset(value.substring(idx + 1)));
+      return addressSpace.getAddress(normalizeOffset(value));
     } catch (AddressFormatException ignored) {
       return null;
     }
