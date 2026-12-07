@@ -39,9 +39,12 @@ TEXT_OFFSET = 0x1000
 # 0x11 reserved_entry: nop; ret
 # 0x13 label_only:     nop; ret
 # 0x15 caller_entry:   call label_only; ret
-# 0x1b leaf_callee:    mov $7, %eax; ret
-# 0x21 mid_callee:     push %rbp; call leaf_callee; call leaf_callee; pop %rbp; ret
-# 0x2e root_caller:    push %rbp; cmp $0, %edi; je .Lskip_call; call mid_callee; pop %rbp; ret
+# 0x1b helper_calc:    mov (%rdi), %eax; imul $3, %eax, %eax; add $7, %eax; ret
+# 0x24 locals_target:  stack + register locals calling helper_calc twice
+# 0x4f hash_target:    mov $5, %eax; xchg %eax, (%rdi); imul $3, %eax, %eax; add (%rdi), %eax; ret
+# 0x5c leaf_callee:    mov $7, %eax; ret
+# 0x62 mid_callee:     push %rbp; call leaf_callee; call leaf_callee; pop %rbp; ret
+# 0x6f root_caller:    push %rbp; cmp $0, %edi; je .Lskip_call; call mid_callee; pop %rbp; ret
 TEXT_BYTES = bytes.fromhex(
     "c3"
     "55eb03"
@@ -52,6 +55,9 @@ TEXT_BYTES = bytes.fromhex(
     "90c3"
     "90c3"
     "e8f9ffffffc3"
+    "8b076bc00383c007c3"
+    "554889e5534883ec18897dec488d7dece8e2ffffff89c3488d7dece8d7ffffff01d80345ec488b5df8c9c3"
+    "b80500000087076bc0030307c3"
     "b807000000c3"
     "55e8f4ffffffe8efffffff5dc3"
     "5583ff007405e8e8ffffff5dc3"
@@ -67,9 +73,12 @@ SYMBOL_OFFSETS = (
     ("reserved_entry", 0x11),
     ("label_only", 0x13),
     ("caller_entry", 0x15),
-    ("leaf_callee", 0x1B),
-    ("mid_callee", 0x21),
-    ("root_caller", 0x2E),
+    ("helper_calc", 0x1B),
+    ("locals_target", 0x24),
+    ("hash_target", 0x4F),
+    ("leaf_callee", 0x5C),
+    ("mid_callee", 0x62),
+    ("root_caller", 0x6F),
 )
 
 
@@ -743,27 +752,249 @@ def run_test(headless, root):
             assert "label_renamed(" in caller_after["c"]
             assert "label_only(" not in caller_after["c"]
 
-            leaf = function(48, "create", {
+            function(50, "create", {
+                "resource": {"entry": symbols["helper_calc"], "name": "helper_calc"},
+                "disassemble": True,
+            })
+            function(51, "create", {
+                "resource": {"entry": symbols["locals_target"], "name": "locals_target"},
+                "disassemble": True,
+            })
+            function(52, "parameter.create", {
+                "selector": {"entry": symbols["locals_target"]},
+                "resource": {
+                    "ordinal": 0,
+                    "name": "input_arg",
+                    "data_type": {"kind": "named", "name": "/int"},
+                },
+            })
+
+            listed_before = function(53, "list", {
+                "filter": {"entry": symbols["locals_target"]},
+            })["result"]["items"]
+            assert len(listed_before) == 1
+            assert listed_before[0]["local_variables"] == []
+
+            got_before = function(54, "get", selector("locals_target"))["result"]
+            uncommitted_locals = got_before["local_variables"]
+            assert len(uncommitted_locals) >= 2, uncommitted_locals
+
+            decomp_before = tool(55, "ghidra_decompilation", {
+                "operation": "get",
+                "params": {
+                    "selector": {"entry": symbols["locals_target"]},
+                    "format": "document",
+                },
+            })["result"]
+            assert decomp_before["local_variables"] == uncommitted_locals
+
+            token_symbols = [
+                tok["symbol"]
+                for line in decomp_before["lines"]
+                for tok in line["tokens"]
+                if "symbol" in tok
+            ]
+            assert any(sym["id"].startswith("parameter:0") for sym in token_symbols), token_symbols
+            assert any(sym["id"].startswith("local:") for sym in token_symbols), token_symbols
+
+            stack_local = next(
+                loc for loc in uncommitted_locals
+                if loc["storage"]["serialization"].startswith("Stack[")
+            )
+            non_stack_local = next(
+                loc for loc in uncommitted_locals
+                if not loc["storage"]["serialization"].startswith("Stack[")
+            )
+
+            patched_stack = function(56, "local_variable.patch", {
+                "selector": {
+                    "entry": symbols["locals_target"],
+                    "name": stack_local["name"],
+                    "storage": stack_local["storage"],
+                },
+                "patch": {"name": "saved_slot"},
+            })["result"]
+            assert patched_stack["name"] == "saved_slot"
+            assert patched_stack["storage"] == stack_local["storage"]
+
+            listed_after_one = function(57, "list", {
+                "filter": {"entry": symbols["locals_target"]},
+            })["result"]["items"][0]["local_variables"]
+            assert [v["name"] for v in listed_after_one] == ["saved_slot"], listed_after_one
+
+            patched_dynamic = function(58, "local_variable.patch", {
+                "selector": {
+                    "entry": symbols["locals_target"],
+                    "name": non_stack_local["name"],
+                    "storage": non_stack_local["storage"],
+                },
+                "patch": {
+                    "name": "calc_temp",
+                    "data_type": {"kind": "named", "name": "/int"},
+                },
+            })["result"]
+            assert patched_dynamic["name"] == "calc_temp"
+            assert patched_dynamic["storage"]["serialization"].split(":")[0] == (
+                non_stack_local["storage"]["serialization"].split(":")[0]
+            )
+
+            for idx, category in enumerate(("/CatA", "/CatB"), start=30):
+                tool(idx * 2, "ghidra_data_type", {
+                    "operation": "create",
+                    "params": {
+                        "resource": {
+                            "kind": "struct",
+                            "category_path": category,
+                            "name": "Packet",
+                            "size": 0,
+                        },
+                    },
+                })
+                tool(idx * 2 + 1, "ghidra_data_type", {
+                    "operation": "patch",
+                    "params": {
+                        "selector": {"path": f"{category}/Packet"},
+                        "patch": {
+                            "kind": "struct",
+                            "add_fields": [{
+                                "name": "val",
+                                "data_type": {"kind": "named", "name": "/int"},
+                            }],
+                        },
+                    },
+                })
+
+            retyped_a = function(65, "local_variable.patch", {
+                "selector": {"entry": symbols["locals_target"], "name": "saved_slot"},
+                "patch": {"data_type": {"kind": "named", "name": "/CatA/Packet"}},
+            })["result"]
+            assert retyped_a["data_type"] == {"kind": "named", "name": "/CatA/Packet"}, retyped_a
+
+            retyped_b = function(66, "local_variable.patch", {
+                "selector": {
+                    "entry": symbols["locals_target"],
+                    "name": "saved_slot",
+                    "storage": retyped_a["storage"],
+                },
+                "patch": {"data_type": {"kind": "named", "name": "/CatB/Packet"}},
+            })["result"]
+            assert retyped_b["data_type"] == {"kind": "named", "name": "/CatB/Packet"}, retyped_b
+
+            decomp_after = tool(67, "ghidra_decompilation", {
+                "operation": "get",
+                "params": {
+                    "selector": {"entry": symbols["locals_target"]},
+                    "format": "document",
+                },
+            })["result"]
+            field_tokens = [
+                tok for line in decomp_after["lines"]
+                for tok in line["tokens"]
+                if tok.get("text") == "val"
+            ]
+            assert field_tokens, decomp_after["lines"]
+            assert all("symbol" not in tok for tok in field_tokens), field_tokens
+
+            function(68, "create", {
+                "resource": {"entry": symbols["hash_target"], "name": "hash_target"},
+                "disassemble": True,
+            })
+            hash_locals = function(69, "get", selector("hash_target"))["result"]["local_variables"]
+            hash_local = next(
+                (loc for loc in hash_locals if loc["storage"]["serialization"].startswith("HASH:")),
+                None,
+            )
+            assert hash_local is not None, hash_locals
+            patched_hash = function(70, "local_variable.patch", {
+                "selector": {
+                    "entry": symbols["hash_target"],
+                    "name": hash_local["name"],
+                    "storage": hash_local["storage"],
+                },
+                "patch": {"name": "branch_val"},
+            })["result"]
+            assert patched_hash["name"] == "branch_val"
+            assert patched_hash["storage"]["serialization"].startswith("HASH:"), patched_hash
+
+            helper_before = function(71, "get", selector("helper_calc"))["result"]
+            assert helper_before["parameter_count"] == 0, helper_before
+            assert helper_before["parameters"] == [], helper_before
+
+            helper_decomp_before = tool(72, "ghidra_decompilation", {
+                "operation": "get",
+                "params": {
+                    "selector": {"entry": symbols["helper_calc"]},
+                    "format": "document",
+                },
+            })["result"]
+            helper_param_tokens = [
+                tok["symbol"]
+                for line in helper_decomp_before["lines"]
+                for tok in line["tokens"]
+                if tok.get("symbol", {}).get("id") == "parameter:0"
+            ]
+            assert helper_param_tokens, helper_decomp_before["lines"]
+
+            function(73, "parameter.patch", {
+                "selector": {"entry": symbols["helper_calc"], "ordinal": 4},
+                "patch": {"name": "out_of_range_param"},
+            }, success=False)
+            assert function(74, "get", selector("helper_calc"))["result"]["parameter_count"] == 0
+
+            patched_inferred = function(75, "parameter.patch", {
+                "selector": {"entry": symbols["helper_calc"], "ordinal": 0},
+                "patch": {
+                    "name": "factor_ptr",
+                    "data_type": {
+                        "kind": "pointer",
+                        "target": {"kind": "named", "name": "/CatA/Packet"},
+                    },
+                },
+            })["result"]
+            assert patched_inferred == {
+                "ordinal": 0,
+                "name": "factor_ptr",
+                "data_type": {
+                    "kind": "pointer",
+                    "target": {"kind": "named", "name": "/CatA/Packet"},
+                },
+                "storage": {"kind": "serialization", "serialization": "register:00000038:8"},
+            }, patched_inferred
+
+            helper_after = function(76, "get", selector("helper_calc"))["result"]
+            assert helper_after["parameter_count"] == 1, helper_after
+            assert helper_after["parameters"] == [patched_inferred], helper_after
+
+            helper_decomp_after = tool(77, "ghidra_decompilation", {
+                "operation": "get",
+                "params": {
+                    "selector": {"entry": symbols["helper_calc"]},
+                    "format": "text",
+                },
+            })["result"]
+            assert "factor_ptr" in helper_decomp_after["c"], helper_decomp_after["c"]
+
+            leaf = function(78, "create", {
                 "resource": {"entry": symbols["leaf_callee"], "name": "leaf_callee"},
                 "disassemble": True,
             })["result"]
-            mid = function(49, "create", {
+            mid = function(79, "create", {
                 "resource": {"entry": symbols["mid_callee"], "name": "mid_callee"},
                 "disassemble": True,
             })["result"]
-            root_fn = function(50, "create", {
+            root_fn = function(80, "create", {
                 "resource": {"entry": symbols["root_caller"], "name": "root_caller"},
                 "disassemble": True,
             })["result"]
 
-            callees_p1 = function(51, "call.list", {
+            callees_p1 = function(81, "call.list", {
                 "filter": {"entry": mid["entry"], "direction": "callees"},
                 "page": {"limit": 1},
             })["result"]
             assert len(callees_p1["items"]) == 1
             assert callees_p1["items"][0]["entry"] == leaf["entry"]
             assert callees_p1["items"][0]["call_site"]
-            callees_p2 = function(52, "call.list", {
+            callees_p2 = function(82, "call.list", {
                 "filter": {"entry": mid["entry"], "direction": "callees"},
                 "page": {"limit": 1, "cursor": callees_p1["next_cursor"]},
             })["result"]
@@ -772,7 +1003,7 @@ def run_test(headless, root):
             assert callees_p2["items"][0]["call_site"] != callees_p1["items"][0]["call_site"]
             assert "next_cursor" not in callees_p2
 
-            incoming = function(53, "call.list", {
+            incoming = function(83, "call.list", {
                 "filter": {"entry": leaf["entry"], "direction": "callers"},
             })["result"]["items"]
             assert [row["call_site"] for row in incoming] == [
@@ -780,7 +1011,7 @@ def run_test(headless, root):
                 callees_p2["items"][0]["call_site"],
             ]
 
-            graph = function(54, "call_graph.get", {
+            graph = function(84, "call_graph.get", {
                 "selector": {"entry": mid["entry"]},
                 "callers_depth": 2,
                 "callees_depth": 2,
@@ -793,7 +1024,7 @@ def run_test(headless, root):
             assert len(edge_map[(mid["entry"], leaf["entry"])]) == 2
             assert len(edge_map[(root_fn["entry"], mid["entry"])]) == 1
 
-            capped_graph = function(55, "call_graph.get", {
+            capped_graph = function(85, "call_graph.get", {
                 "selector": {"entry": mid["entry"]},
                 "callers_depth": 2,
                 "callees_depth": 2,
@@ -802,7 +1033,7 @@ def run_test(headless, root):
             assert capped_graph["limited"] is True
             assert len(capped_graph["nodes"]) == 2
 
-            blocks = tool(56, "ghidra_listing", {
+            blocks = tool(86, "ghidra_listing", {
                 "operation": "basic_block.list",
                 "params": {
                     "filter": {"selector": {"kind": "function", "entry": root_fn["entry"]}},
@@ -817,7 +1048,7 @@ def run_test(headless, root):
                 for edge in block["destinations"]:
                     assert "CALL" not in edge["type"]
 
-            refs_fn = tool(57, "ghidra_reference", {
+            refs_fn = tool(87, "ghidra_reference", {
                 "operation": "list",
                 "params": {
                     "filter": {
@@ -836,7 +1067,7 @@ def run_test(headless, root):
                 "entry": leaf["entry"],
                 "name": "leaf_callee",
             }
-            refs_fn_p2 = tool(58, "ghidra_reference", {
+            refs_fn_p2 = tool(88, "ghidra_reference", {
                 "operation": "list",
                 "params": {
                     "filter": {
