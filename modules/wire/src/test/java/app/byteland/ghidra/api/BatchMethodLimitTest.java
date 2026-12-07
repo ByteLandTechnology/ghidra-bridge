@@ -284,6 +284,7 @@ class BatchMethodLimitTest {
                   null,
                   null,
                   null,
+                  null,
                   List.of());
             });
 

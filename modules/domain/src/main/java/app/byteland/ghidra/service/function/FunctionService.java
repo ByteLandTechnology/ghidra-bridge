@@ -96,7 +96,17 @@ public interface FunctionService {
   /** Removes a parameter from a function signature. */
   void removeParameter(String rawAddress, int ordinal);
 
+  /** Updates a local variable in a function by name. */
+  default void patchLocalVariable(
+      String rawAddress, String variableName, String newName, DataTypeReference newDataType) {
+    patchLocalVariable(rawAddress, variableName, null, newName, newDataType);
+  }
+
   /** Updates a local variable in a function. */
   void patchLocalVariable(
-      String rawAddress, String variableName, String newName, DataTypeReference newDataType);
+      String rawAddress,
+      String variableName,
+      VariableStorageReference selectorStorage,
+      String newName,
+      DataTypeReference newDataType);
 }

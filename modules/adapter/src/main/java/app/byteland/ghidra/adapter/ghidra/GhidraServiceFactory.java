@@ -5,6 +5,7 @@ import app.byteland.ghidra.adapter.ghidra.analysis.AnalysisServiceImpl;
 import app.byteland.ghidra.adapter.ghidra.comment.CommentServiceImpl;
 import app.byteland.ghidra.adapter.ghidra.datatype.DataTypeServiceImpl;
 import app.byteland.ghidra.adapter.ghidra.decompilation.DecompilationServiceImpl;
+import app.byteland.ghidra.adapter.ghidra.decompilation.DecompilerPool;
 import app.byteland.ghidra.adapter.ghidra.function.FunctionServiceImpl;
 import app.byteland.ghidra.adapter.ghidra.globalvariable.GlobalVariableServiceImpl;
 import app.byteland.ghidra.adapter.ghidra.listing.ListingServiceImpl;
@@ -73,17 +74,17 @@ public final class GhidraServiceFactory {
         fallbackProgramName == null || fallbackProgramName.isBlank()
             ? "ghidra-bridge"
             : fallbackProgramName;
-
+    DecompilerPool decompilerPool = DecompilerPool.forSession(context);
     DecompilationServiceImpl decompilationService = null;
     AnalysisServiceImpl analysisService = null;
     boolean initialized = false;
     try {
       ProgramService programService = new ProgramServiceImpl(context);
-      FunctionService functionService = new FunctionServiceImpl(context);
+      FunctionService functionService = new FunctionServiceImpl(context, decompilerPool);
       GlobalVariableService globalVariableService = new GlobalVariableServiceImpl(context);
       MemoryService memoryService = new MemoryServiceImpl(context);
       ListingService listingService = new ListingServiceImpl(context);
-      decompilationService = new DecompilationServiceImpl(context);
+      decompilationService = DecompilationServiceImpl.withPool(context, decompilerPool);
       analysisService = new AnalysisServiceImpl(context);
       context.onProgramClosed(decompilationService::releaseProgram);
       context.onProgramClosed(analysisService::releaseProgram);
@@ -126,6 +127,8 @@ public final class GhidraServiceFactory {
         try {
           if (decompilationService != null) {
             decompilationService.close();
+          } else {
+            decompilerPool.close();
           }
         } finally {
           if (analysisService != null) {
