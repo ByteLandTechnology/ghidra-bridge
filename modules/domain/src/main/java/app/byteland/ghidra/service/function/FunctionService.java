@@ -182,13 +182,31 @@ public interface FunctionService {
   void removeParameter(String rawAddress, int ordinal);
 
   /**
-   * Updates a local variable in a function.
+   * Updates a local variable in a function by name.
    *
    * @param rawAddress function entry-point address
    * @param variableName current local variable name
    * @param newName optional replacement variable name
    * @param newDataType optional replacement variable data type
    */
+  default void patchLocalVariable(
+      String rawAddress, String variableName, String newName, DataTypeReference newDataType) {
+    patchLocalVariable(rawAddress, variableName, null, newName, newDataType);
+  }
+
+  /**
+   * Updates a local variable in a function.
+   *
+   * @param rawAddress function entry-point address
+   * @param variableName current local variable name
+   * @param selectorStorage optional storage selector to disambiguate local variables
+   * @param newName optional replacement variable name
+   * @param newDataType optional replacement variable data type
+   */
   void patchLocalVariable(
-      String rawAddress, String variableName, String newName, DataTypeReference newDataType);
+      String rawAddress,
+      String variableName,
+      VariableStorageReference selectorStorage,
+      String newName,
+      DataTypeReference newDataType);
 }

@@ -1,6 +1,7 @@
 package app.byteland.ghidra.service.decompilation;
 
 import app.byteland.ghidra.service.comment.CommentResource;
+import app.byteland.ghidra.service.function.FunctionResource;
 import app.byteland.ghidra.service.symbol.SymbolResource;
 import java.util.List;
 import java.util.Objects;
@@ -16,6 +17,7 @@ import java.util.Objects;
  * @param c rendered C source text for {@link Format#TEXT} and {@link Format#DOCUMENT}
  * @param tokens flat token list for {@link Format#TOKENS}
  * @param lines structured GUI lines for {@link Format#DOCUMENT}
+ * @param localVariables local variables resolved for the function, or {@code null}
  * @param comments optional program comments inside the function body
  * @param commentsComplete {@code true} when all function comments were collected, or {@code null}
  * @param warnings decompiler warning messages
@@ -29,6 +31,7 @@ public record DecompilationResource(
     String c,
     List<Token> tokens,
     List<Line> lines,
+    List<FunctionResource.LocalVariableResource> localVariables,
     List<CommentResource> comments,
     Boolean commentsComplete,
     List<String> warnings) {
@@ -57,6 +60,7 @@ public record DecompilationResource(
     }
     tokens = immutableCopyOrNull(tokens);
     lines = immutableCopyOrNull(lines);
+    localVariables = immutableCopyOrNull(localVariables);
     comments = immutableCopyOrNull(comments);
     Objects.requireNonNull(warnings, "warnings");
     warnings = List.copyOf(warnings);
@@ -70,6 +74,16 @@ public record DecompilationResource(
   @Override
   public List<Token> tokens() {
     return immutableCopyOrNull(tokens);
+  }
+
+  /**
+   * Returns the local variables resolved for the decompiled function.
+   *
+   * @return immutable local variable list, or {@code null}
+   */
+  @Override
+  public List<FunctionResource.LocalVariableResource> localVariables() {
+    return immutableCopyOrNull(localVariables);
   }
 
   private static <T> List<T> immutableCopyOrNull(List<T> values) {
