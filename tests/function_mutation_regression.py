@@ -39,6 +39,9 @@ TEXT_OFFSET = 0x1000
 # 0x11 reserved_entry: nop; ret
 # 0x13 label_only:     nop; ret
 # 0x15 caller_entry:   call label_only; ret
+# 0x1b helper_calc:    mov (%rdi), %eax; imul $3, %eax, %eax; add $7, %eax; ret
+# 0x24 locals_target:  stack + register locals calling helper_calc twice
+# 0x4f hash_target:    mov $5, %eax; xchg %eax, (%rdi); imul $3, %eax, %eax; add (%rdi), %eax; ret
 TEXT_BYTES = bytes.fromhex(
     "c3"
     "55eb03"
@@ -49,6 +52,9 @@ TEXT_BYTES = bytes.fromhex(
     "90c3"
     "90c3"
     "e8f9ffffffc3"
+    "8b076bc00383c007c3"
+    "554889e5534883ec18897dec488d7dece8e2ffffff89c3488d7dece8d7ffffff01d80345ec488b5df8c9c3"
+    "b80500000087076bc0030307c3"
 )
 
 SYMBOL_OFFSETS = (
@@ -61,6 +67,9 @@ SYMBOL_OFFSETS = (
     ("reserved_entry", 0x11),
     ("label_only", 0x13),
     ("caller_entry", 0x15),
+    ("helper_calc", 0x1B),
+    ("locals_target", 0x24),
+    ("hash_target", 0x4F),
 )
 
 
@@ -734,7 +743,229 @@ def run_test(headless, root):
             assert "label_renamed(" in caller_after["c"]
             assert "label_only(" not in caller_after["c"]
 
-            sram = tool(48, "ghidra_memory", {
+            function(50, "create", {
+                "resource": {"entry": symbols["helper_calc"], "name": "helper_calc"},
+                "disassemble": True,
+            })
+            function(51, "create", {
+                "resource": {"entry": symbols["locals_target"], "name": "locals_target"},
+                "disassemble": True,
+            })
+            function(52, "parameter.create", {
+                "selector": {"entry": symbols["locals_target"]},
+                "resource": {
+                    "ordinal": 0,
+                    "name": "input_arg",
+                    "data_type": {"kind": "named", "name": "/int"},
+                },
+            })
+
+            listed_before = function(53, "list", {
+                "filter": {"entry": symbols["locals_target"]},
+            })["result"]["items"]
+            assert len(listed_before) == 1
+            assert listed_before[0]["local_variables"] == []
+
+            got_before = function(54, "get", selector("locals_target"))["result"]
+            uncommitted_locals = got_before["local_variables"]
+            assert len(uncommitted_locals) >= 2, uncommitted_locals
+
+            decomp_before = tool(55, "ghidra_decompilation", {
+                "operation": "get",
+                "params": {
+                    "selector": {"entry": symbols["locals_target"]},
+                    "format": "document",
+                },
+            })["result"]
+            assert decomp_before["local_variables"] == uncommitted_locals
+
+            token_symbols = [
+                tok["symbol"]
+                for line in decomp_before["lines"]
+                for tok in line["tokens"]
+                if "symbol" in tok
+            ]
+            assert any(sym["id"].startswith("parameter:0") for sym in token_symbols), token_symbols
+            assert any(sym["id"].startswith("local:") for sym in token_symbols), token_symbols
+
+            stack_local = next(
+                loc for loc in uncommitted_locals
+                if loc["storage"]["serialization"].startswith("Stack[")
+            )
+            non_stack_local = next(
+                loc for loc in uncommitted_locals
+                if not loc["storage"]["serialization"].startswith("Stack[")
+            )
+
+            patched_stack = function(56, "local_variable.patch", {
+                "selector": {
+                    "entry": symbols["locals_target"],
+                    "name": stack_local["name"],
+                    "storage": stack_local["storage"],
+                },
+                "patch": {"name": "saved_slot"},
+            })["result"]
+            assert patched_stack["name"] == "saved_slot"
+            assert patched_stack["storage"] == stack_local["storage"]
+
+            listed_after_one = function(57, "list", {
+                "filter": {"entry": symbols["locals_target"]},
+            })["result"]["items"][0]["local_variables"]
+            assert [v["name"] for v in listed_after_one] == ["saved_slot"], listed_after_one
+
+            patched_dynamic = function(58, "local_variable.patch", {
+                "selector": {
+                    "entry": symbols["locals_target"],
+                    "name": non_stack_local["name"],
+                    "storage": non_stack_local["storage"],
+                },
+                "patch": {
+                    "name": "calc_temp",
+                    "data_type": {"kind": "named", "name": "/int"},
+                },
+            })["result"]
+            assert patched_dynamic["name"] == "calc_temp"
+            assert patched_dynamic["storage"]["serialization"].split(":")[0] == (
+                non_stack_local["storage"]["serialization"].split(":")[0]
+            )
+
+            for idx, category in enumerate(("/CatA", "/CatB"), start=30):
+                tool(idx * 2, "ghidra_data_type", {
+                    "operation": "create",
+                    "params": {
+                        "resource": {
+                            "kind": "struct",
+                            "category_path": category,
+                            "name": "Packet",
+                            "size": 0,
+                        },
+                    },
+                })
+                tool(idx * 2 + 1, "ghidra_data_type", {
+                    "operation": "patch",
+                    "params": {
+                        "selector": {"path": f"{category}/Packet"},
+                        "patch": {
+                            "kind": "struct",
+                            "add_fields": [{
+                                "name": "val",
+                                "data_type": {"kind": "named", "name": "/int"},
+                            }],
+                        },
+                    },
+                })
+
+            retyped_a = function(65, "local_variable.patch", {
+                "selector": {"entry": symbols["locals_target"], "name": "saved_slot"},
+                "patch": {"data_type": {"kind": "named", "name": "/CatA/Packet"}},
+            })["result"]
+            assert retyped_a["data_type"] == {"kind": "named", "name": "/CatA/Packet"}, retyped_a
+
+            retyped_b = function(66, "local_variable.patch", {
+                "selector": {
+                    "entry": symbols["locals_target"],
+                    "name": "saved_slot",
+                    "storage": retyped_a["storage"],
+                },
+                "patch": {"data_type": {"kind": "named", "name": "/CatB/Packet"}},
+            })["result"]
+            assert retyped_b["data_type"] == {"kind": "named", "name": "/CatB/Packet"}, retyped_b
+
+            decomp_after = tool(67, "ghidra_decompilation", {
+                "operation": "get",
+                "params": {
+                    "selector": {"entry": symbols["locals_target"]},
+                    "format": "document",
+                },
+            })["result"]
+            field_tokens = [
+                tok for line in decomp_after["lines"]
+                for tok in line["tokens"]
+                if tok.get("text") == "val"
+            ]
+            assert field_tokens, decomp_after["lines"]
+            assert all("symbol" not in tok for tok in field_tokens), field_tokens
+
+            function(68, "create", {
+                "resource": {"entry": symbols["hash_target"], "name": "hash_target"},
+                "disassemble": True,
+            })
+            hash_locals = function(69, "get", selector("hash_target"))["result"]["local_variables"]
+            hash_local = next(
+                (loc for loc in hash_locals if loc["storage"]["serialization"].startswith("HASH:")),
+                None,
+            )
+            assert hash_local is not None, hash_locals
+            patched_hash = function(70, "local_variable.patch", {
+                "selector": {
+                    "entry": symbols["hash_target"],
+                    "name": hash_local["name"],
+                    "storage": hash_local["storage"],
+                },
+                "patch": {"name": "branch_val"},
+            })["result"]
+            assert patched_hash["name"] == "branch_val"
+            assert patched_hash["storage"]["serialization"].startswith("HASH:"), patched_hash
+
+            helper_before = function(71, "get", selector("helper_calc"))["result"]
+            assert helper_before["parameter_count"] == 0, helper_before
+            assert helper_before["parameters"] == [], helper_before
+
+            helper_decomp_before = tool(72, "ghidra_decompilation", {
+                "operation": "get",
+                "params": {
+                    "selector": {"entry": symbols["helper_calc"]},
+                    "format": "document",
+                },
+            })["result"]
+            helper_param_tokens = [
+                tok["symbol"]
+                for line in helper_decomp_before["lines"]
+                for tok in line["tokens"]
+                if tok.get("symbol", {}).get("id") == "parameter:0"
+            ]
+            assert helper_param_tokens, helper_decomp_before["lines"]
+
+            function(73, "parameter.patch", {
+                "selector": {"entry": symbols["helper_calc"], "ordinal": 4},
+                "patch": {"name": "out_of_range_param"},
+            }, success=False)
+            assert function(74, "get", selector("helper_calc"))["result"]["parameter_count"] == 0
+
+            patched_inferred = function(75, "parameter.patch", {
+                "selector": {"entry": symbols["helper_calc"], "ordinal": 0},
+                "patch": {
+                    "name": "factor_ptr",
+                    "data_type": {
+                        "kind": "pointer",
+                        "target": {"kind": "named", "name": "/CatA/Packet"},
+                    },
+                },
+            })["result"]
+            assert patched_inferred == {
+                "ordinal": 0,
+                "name": "factor_ptr",
+                "data_type": {
+                    "kind": "pointer",
+                    "target": {"kind": "named", "name": "/CatA/Packet"},
+                },
+                "storage": {"kind": "serialization", "serialization": "register:00000038:8"},
+            }, patched_inferred
+
+            helper_after = function(76, "get", selector("helper_calc"))["result"]
+            assert helper_after["parameter_count"] == 1, helper_after
+            assert helper_after["parameters"] == [patched_inferred], helper_after
+
+            helper_decomp_after = tool(77, "ghidra_decompilation", {
+                "operation": "get",
+                "params": {
+                    "selector": {"entry": symbols["helper_calc"]},
+                    "format": "text",
+                },
+            })["result"]
+            assert "factor_ptr" in helper_decomp_after["c"], helper_decomp_after["c"]
+
+            sram = tool(78, "ghidra_memory", {
                 "operation": "block.create",
                 "params": {
                     "resource": {
@@ -754,7 +985,7 @@ def run_test(headless, root):
             assert sram["initialized"] is False
             assert sram["length"] == 4096
 
-            mmio = tool(49, "ghidra_memory", {
+            mmio = tool(79, "ghidra_memory", {
                 "operation": "block.create",
                 "params": {
                     "resource": {
@@ -773,7 +1004,7 @@ def run_test(headless, root):
             assert mmio["volatile"] is True
             assert mmio["comment"] == "Peripheral registers"
 
-            rom = tool(50, "ghidra_memory", {
+            rom = tool(80, "ghidra_memory", {
                 "operation": "block.create",
                 "params": {
                     "resource": {
@@ -791,13 +1022,13 @@ def run_test(headless, root):
             })["result"]
             assert rom["initialized"] is True
             assert rom["execute"] is True
-            rom_bytes = tool(51, "ghidra_memory", {
+            rom_bytes = tool(81, "ghidra_memory", {
                 "operation": "read",
                 "params": {"selector": {"address": "0x10000000"}, "length": 8},
             })["result"]
             assert rom_bytes["bytes"]["data"] == "909090c3ffffffff"
 
-            tool(52, "ghidra_memory", {
+            tool(82, "ghidra_memory", {
                 "operation": "block.create",
                 "params": {
                     "resource": {
@@ -809,7 +1040,7 @@ def run_test(headless, root):
                 },
             }, success=False)
 
-            tool(53, "ghidra_memory", {
+            tool(83, "ghidra_memory", {
                 "operation": "block.create",
                 "params": {
                     "resource": {
@@ -820,7 +1051,7 @@ def run_test(headless, root):
                 },
             }, success=False)
 
-            overlay = tool(54, "ghidra_memory", {
+            overlay = tool(84, "ghidra_memory", {
                 "operation": "block.create",
                 "params": {
                     "resource": {
@@ -835,29 +1066,29 @@ def run_test(headless, root):
             })["result"]
             assert overlay["overlay"] is True
 
-            before_program = tool(55, "ghidra_program", {"operation": "get"})["result"]
+            before_program = tool(85, "ghidra_program", {"operation": "get"})["result"]
             old_base = int(before_program["image_base"].split(":")[-1], 16)
             new_base = old_base + 0x100000
-            rebased = tool(56, "ghidra_program", {
+            rebased = tool(86, "ghidra_program", {
                 "operation": "rebase",
                 "params": {"image_base": hex(new_base)},
             })["result"]
             assert int(rebased["image_base"].split(":")[-1], 16) == new_base
             shifted_label = hex(int(symbols["label_only"], 16) + 0x100000)
-            assert function(57, "get", {"selector": {"entry": shifted_label}})["result"]["name"] == "label_renamed"
+            assert function(87, "get", {"selector": {"entry": shifted_label}})["result"]["name"] == "label_renamed"
 
-            tool(58, "ghidra_program", {
+            tool(88, "ghidra_program", {
                 "operation": "rebase",
                 "params": {"image_base": "0xfffffffffffffff0"},
             }, success=False)
 
-            restored = tool(59, "ghidra_program", {
+            restored = tool(89, "ghidra_program", {
                 "operation": "rebase",
                 "params": {"image_base": hex(old_base)},
             })["result"]
             assert int(restored["image_base"].split(":")[-1], 16) == old_base
 
-            tool(60, "ghidra_batch", {
+            tool(90, "ghidra_batch", {
                 "operation": "execute",
                 "params": {
                     "transaction_mode": "all_or_none",
@@ -887,10 +1118,10 @@ def run_test(headless, root):
                     ],
                 },
             }, success=False)
-            blocks = tool(61, "ghidra_memory", {"operation": "block.list"})["result"]["items"]
+            blocks = tool(91, "ghidra_memory", {"operation": "block.list"})["result"]["items"]
             assert all(item["name"] != "ROLLED_BACK" for item in blocks)
 
-            per_item = tool(62, "ghidra_batch", {
+            per_item = tool(92, "ghidra_batch", {
                 "operation": "execute",
                 "params": {
                     "transaction_mode": "per_item",
@@ -922,7 +1153,7 @@ def run_test(headless, root):
             })["result"]["items"]
             assert "result" in per_item[0]
             assert "error" in per_item[1]
-            blocks_after = tool(63, "ghidra_memory", {"operation": "block.list"})["result"]["items"]
+            blocks_after = tool(93, "ghidra_memory", {"operation": "block.list"})["result"]["items"]
             assert any(item["name"] == "KEPT_BLOCK" for item in blocks_after)
             print("Function, program rebase, and memory block regression checks passed")
         except BaseException as exc:
