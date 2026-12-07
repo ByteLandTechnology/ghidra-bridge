@@ -103,7 +103,8 @@ class AgentMessageHandlerLimitTest {
             "ws-test-program");
 
     AgentConfig config =
-        new AgentConfig(null, "127.0.0.1", 18765, "/ws/agent", null, "ws-test-session", null);
+        new AgentConfig(
+            null, "127.0.0.1", 18765, "/ws/agent", "test-token", "ws-test-session", null);
     AtomicBoolean disconnected = new AtomicBoolean();
     List<String> sentMessages = new ArrayList<>();
 

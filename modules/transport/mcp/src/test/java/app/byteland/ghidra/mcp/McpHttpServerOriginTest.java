@@ -99,6 +99,17 @@ class McpHttpServerOriginTest {
 
   @AfterEach
   void tearDown() {
+    if (client != null) {
+      client.shutdown();
+      try {
+        if (!client.awaitTermination(Duration.ofSeconds(2))) {
+          client.shutdownNow();
+        }
+      } catch (InterruptedException interrupted) {
+        client.shutdownNow();
+        Thread.currentThread().interrupt();
+      }
+    }
     if (server != null) {
       server.close();
     }
