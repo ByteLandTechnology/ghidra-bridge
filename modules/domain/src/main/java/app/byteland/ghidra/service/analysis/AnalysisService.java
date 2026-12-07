@@ -22,7 +22,7 @@ public interface AnalysisService extends AutoCloseable {
   AnalysisResource getStatus();
 
   /**
-   * Requests cancellation of active background analysis and returns the current status.
+   * Cancels active background analysis and returns the current status.
    *
    * @return analysis progress and state
    */

@@ -216,7 +216,7 @@ class AgentDispatcherConcurrencyTest {
         assertEquals(0, obs.readHoldCount(), "Mutation must not hold read lock: " + method);
       }
 
-      // Mutating batch (per_item), mutating batch (all_or_none), and mixed read+write batch (27th method: batch.execute)
+      // Mutation batch (`per_item`), mutation batch (`all_or_none`), and mixed read and write batch (method 27: `batch.execute`).
       for (String mode : List.of("per_item", "all_or_none")) {
         harness.lastWriteMethodObservation.set(null);
         dispatcher.dispatch(
@@ -635,7 +635,7 @@ class AgentDispatcherConcurrencyTest {
         "batch.execute",
         Map.of("items", List.of(Map.of("id", "1", "method", "analysis.get", "arguments", Map.of()))));
 
-    // analysis.start returns 409 analysis_already_running. analysis.cancel succeeds.
+    // `analysis.start` returns 409 `analysis_already_running`, and `analysis.cancel` cancels the task.
     ApiException alreadyRunning =
         assertThrows(ApiException.class, () -> dispatcher.dispatch("analysis.start", Map.of()));
     assertEquals(409, alreadyRunning.status());
@@ -1380,6 +1380,7 @@ class AgentDispatcherConcurrencyTest {
         public void patchLocalVariable(
             String rawAddress,
             String variableName,
+            VariableStorageReference selectorStorage,
             String newName,
             DataTypeReference newDataType) {
           observe("function_local_variable.patch", true);
@@ -1506,6 +1507,7 @@ class AgentDispatcherConcurrencyTest {
               true,
               5L,
               "int fn_main(void) { return 0; }",
+              null,
               null,
               null,
               null,
