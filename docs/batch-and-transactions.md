@@ -3,11 +3,12 @@
 The `batch.query` and `batch.execute` methods execute multiple API operations in a single request.
 `batch.query` accepts only read-only batchable operations.
 `batch.execute` accepts both read-only and mutation batchable operations.
-Each method accepts an optional transaction mode and a list of 1 to 1000 items.
+Each method accepts a list of 1 to 1000 items. Only `batch.execute` accepts an optional transaction mode.
 
 ## Request Structure
 
-A batch request supplies `transaction_mode` and an array of `items`:
+A `batch.execute` request supplies an optional `transaction_mode` and an array of `items`.
+A `batch.query` request supplies only `items` and rejects `transaction_mode`.
 
 ```json
 {
@@ -36,7 +37,8 @@ A batch request supplies `transaction_mode` and an array of `items`:
 }
 ```
 
-The `transaction_mode` property is optional. The default is `per_item`.
+For `batch.execute`, the `transaction_mode` property is optional and defaults to `per_item`.
+`batch.query` runs read-only items in order without transactions and keeps item errors in the response.
 
 Every item requires:
 - `id`: A unique string that is not blank in the batch.
@@ -66,9 +68,9 @@ Batches cannot nest these operations:
 A batch that includes one of these methods fails prevalidation.
 In addition, `batch.query` rejects any mutation method with `code=validation_failed` during prevalidation.
 
-## Transaction Modes
+## Transaction Modes (`batch.execute`)
 
-The caller selects one of two transaction modes.
+For `batch.execute`, the caller selects one of two transaction modes.
 
 ### 1. `all_or_none` (Atomic Execution)
 

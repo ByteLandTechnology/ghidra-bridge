@@ -2,11 +2,11 @@
 
 `batch.query` と `batch.execute` メソッドは、1 回のリクエストで複数の API 操作を実行します。
 `batch.query` は読み取り専用のバッチ可能な操作のみを受け付け、`batch.execute` は読み取り専用および変更の両方のバッチ可能な操作を受け付けます。
-それぞれ省略可能なトランザクションモードと 1 〜 1000 個の項目リストを受け取ります。
+いずれも 1 〜 1000 個の項目リスト (`items`) を受け取ります。省略可能な `transaction_mode` を受け付けるのは `batch.execute` のみです。
 
 ## リクエスト構造
 
-バッチリクエストは `transaction_mode` と `items` 配列を指定します:
+`batch.execute` リクエストは省略可能な `transaction_mode` と `items` 配列を指定します。`batch.query` リクエストは `items` のみを受け付け、`transaction_mode` を拒否します:
 
 ```json
 {
@@ -35,7 +35,8 @@
 }
 ```
 
-`transaction_mode` プロパティは省略可能です。デフォルトは `per_item` です。
+`batch.execute` では `transaction_mode` プロパティは省略可能で、デフォルトは `per_item` です。
+`batch.query` はトランザクションを開始せずに読み取り専用項目を順次実行し、各項目のエラー行をレスポンスに保持します。
 
 すべての項目で以下が必須です:
 - `id`: バッチ内で一意な空でない文字列。
@@ -64,9 +65,9 @@
 
 上記メソッドを含めると事前検証エラーとなります。さらに、`batch.query` は事前検証段階で変更メソッドを `code=validation_failed` で拒否します。
 
-## トランザクションモード
+## トランザクションモード (`batch.execute`)
 
-呼び出し元は 2 つのトランザクションモードのいずれかを選択します。
+`batch.execute` では、呼び出し元は 2 つのトランザクションモードのいずれかを選択します。
 
 ### 1. `all_or_none` (アトミック実行)
 

@@ -2,11 +2,11 @@
 
 `batch.query` 与 `batch.execute` 方法允许在单次网络请求中执行多个 API 操作。
 `batch.query` 仅接受只读可批处理操作，`batch.execute` 同时接受只读与写入可批处理操作。
-两个方法均接受可选的事务模式以及包含 1 至 1000 个条目的列表。
+两个方法均接受包含 1 至 1000 个条目的 `items` 列表；仅 `batch.execute` 接受可选的 `transaction_mode` 事务模式。
 
 ## 请求结构
 
-批处理请求包含 `transaction_mode` 字段与 `items` 条目数组：
+`batch.execute` 请求包含可选的 `transaction_mode` 字段与 `items` 条目数组；`batch.query` 请求仅接受 `items` 并拒绝 `transaction_mode`：
 
 ```json
 {
@@ -35,7 +35,8 @@
 }
 ```
 
-`transaction_mode` 为可选属性，默认值为 `per_item`。
+在 `batch.execute` 中，`transaction_mode` 为可选属性，默认值为 `per_item`。
+`batch.query` 不开启程序事务，按顺序执行只读条目并在响应中保留各条目的错误行。
 
 每个条目必须包含以下字段：
 - `id`：在当前批处理中唯一的非空字符串标识。
@@ -64,9 +65,9 @@
 
 包含上述任一方法将导致预校验直接失败。此外，`batch.query` 在预校验阶段会以 `code=validation_failed` 拒绝任何写入方法。
 
-## 事务模式
+## 事务模式（`batch.execute`）
 
-调用方可选用以下两种事务模式之一：
+在 `batch.execute` 中，调用方可选用以下两种事务模式之一：
 
 ### 1. `all_or_none`（原子事务模式）
 

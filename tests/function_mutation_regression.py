@@ -775,6 +775,23 @@ def run_test(headless, root):
             }, success=False)
             assert rejected_batch["code"] == "validation_failed", rejected_batch
 
+            query_help = tool(78, "ghidra_help", {
+                "domain": "batch",
+                "operation": "query",
+            })
+            assert list(query_help["inputSchema"]["properties"].keys()) == ["items"], query_help
+
+            rejected_mode = tool(79, "ghidra_batch", {
+                "operation": "query",
+                "params": {
+                    "transaction_mode": "per_item",
+                    "items": [
+                        {"id": "prog", "method": "program.get", "arguments": {}},
+                    ],
+                },
+            }, success=False)
+            assert rejected_mode["code"] == "validation_failed", rejected_mode
+
             function(50, "create", {
                 "resource": {"entry": symbols["helper_calc"], "name": "helper_calc"},
                 "disassemble": True,

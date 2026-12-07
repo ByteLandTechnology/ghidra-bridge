@@ -1,6 +1,7 @@
 package app.byteland.ghidra.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -26,6 +27,7 @@ import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -96,18 +98,29 @@ class BatchQueryMethodTest {
     assertThrows(UnsupportedOperationException.class, () -> firstSchema.put("extra", true));
     @SuppressWarnings("unchecked")
     Map<String, Object> queryProps = (Map<String, Object>) firstSchema.get("properties");
-    @SuppressWarnings("unchecked")
-    Map<String, Object> modeSchema = (Map<String, Object>) queryProps.get("transaction_mode");
-    assertEquals("per_item", modeSchema.get("default"));
+    assertEquals(Set.of("items"), queryProps.keySet());
+    assertFalse(queryProps.containsKey("transaction_mode"));
+    assertEquals(List.of("items"), firstSchema.get("required"));
     @SuppressWarnings("unchecked")
     Map<String, Object> itemsSchema = (Map<String, Object>) queryProps.get("items");
     @SuppressWarnings("unchecked")
     Map<String, Object> itemSchema = (Map<String, Object>) itemsSchema.get("items");
     assertEquals(Map.of("propertyName", "method"), itemSchema.get("discriminator"));
-    Map<String, Object> decodedDefaultMode =
+    Map<String, Object> decodedQuery =
         queryMethod.decodeRequest(
-            Map.of("items", List.of(Map.of("id", "q1", "method", "program.get", "arguments", Map.of()))));
-    assertEquals("per_item", decodedDefaultMode.get("transaction_mode"));
+            Map.of(
+                "items",
+                List.of(Map.of("id", "q1", "method", "program.get", "arguments", Map.of()))));
+    assertFalse(decodedQuery.containsKey("transaction_mode"));
+    assertSame(decodedQuery, queryMethod.requestCodec().encode(decodedQuery));
+
+    ApiMethod<Map<String, Object>, Object> executeMethod = registry.method(BatchMethod.NAME);
+    @SuppressWarnings("unchecked")
+    Map<String, Object> executeProps =
+        (Map<String, Object>) executeMethod.requestCodec().schema().get("properties");
+    @SuppressWarnings("unchecked")
+    Map<String, Object> modeSchema = (Map<String, Object>) executeProps.get("transaction_mode");
+    assertEquals("per_item", modeSchema.get("default"));
   }
 
   @Test
@@ -189,8 +202,6 @@ class BatchQueryMethodTest {
             registry.dispatch(
                 "batch.query",
                 Map.of(
-                    "transaction_mode",
-                    "per_item",
                     "items",
                     List.of(
                         Map.of("id", "p", "method", "program.get", "arguments", Map.of()),
@@ -203,6 +214,33 @@ class BatchQueryMethodTest {
     assertEquals("s", items.get(1).get("id"));
     assertNotNull(items.get(1).get("result"));
     assertEquals(1, programReads.get());
+
+    // Prevalidation rejects transaction_mode on read-only batch.query before running item 0.
+    for (String rejectedMode : List.of("per_item", "all_or_none")) {
+      ApiException modeRejected =
+          assertThrows(
+              ApiException.class,
+              () ->
+                  registry.dispatch(
+                      "batch.query",
+                      Map.of(
+                          "transaction_mode",
+                          rejectedMode,
+                          "items",
+                          List.of(
+                              Map.of(
+                                  "id", "p-mode", "method", "program.get", "arguments", Map.of())))));
+      assertEquals(400, modeRejected.error().status());
+      assertEquals("validation_failed", modeRejected.error().code());
+      assertEquals("/items", modeRejected.error().target());
+      @SuppressWarnings("unchecked")
+      List<Map<String, Object>> violations =
+          (List<Map<String, Object>>) modeRejected.error().details().get("violations");
+      assertEquals(1, violations.size());
+      assertEquals("/transaction_mode", violations.get(0).get("target"));
+      assertEquals("unknown_field", violations.get(0).get("code"));
+      assertEquals(1, programReads.get(), "transaction_mode must be rejected before running items");
+    }
 
     // Prevalidation must reject a mutation item with 400 validation_failed before it runs item 0.
     ApiException mutationRejected =
@@ -254,20 +292,54 @@ class BatchQueryMethodTest {
       assertEquals("validation_failed", nestedRejected.error().code());
     }
 
-    // all_or_none mode runs read-only items without a transaction and stops on item errors.
+    // Per-item error rows keep subsequent read-only items running without opening a transaction.
+    AddressService failingAddressService =
+        proxy(
+            AddressService.class,
+            (method, args) -> {
+              throw ApiException.badRequest("invalid_address", "bad address", "/selector/address");
+            });
+    ApiRegistry partialErrorRegistry =
+        new ApiRegistry(
+            new BridgeServices(
+                programService,
+                failingAddressService,
+                unused(CommentService.class),
+                unused(ReferenceService.class),
+                unused(MemoryService.class),
+                unused(ListingService.class),
+                unused(FunctionService.class),
+                unused(GlobalVariableService.class),
+                analysisService,
+                unused(DecompilationService.class),
+                unused(SymbolService.class),
+                unused(DataTypeService.class),
+                transactionRunner,
+                "sample.bin"),
+            "s1",
+            () -> Map.of("id", "s1", "status", "active", "program_name", "sample.bin"),
+            () -> {});
     @SuppressWarnings("unchecked")
-    Map<String, Object> allOrNoneOk =
+    Map<String, Object> partialOk =
         (Map<String, Object>)
-            registry.dispatch(
+            partialErrorRegistry.dispatch(
                 "batch.query",
                 Map.of(
-                    "transaction_mode",
-                    "all_or_none",
                     "items",
                     List.of(
-                        Map.of("id", "p2", "method", "program.get", "arguments", Map.of()),
-                        Map.of("id", "s2", "method", "session.get", "arguments", Map.of()))));
-    assertEquals(2, ((List<?>) allOrNoneOk.get("items")).size());
+                        Map.of(
+                            "id",
+                            "bad-addr",
+                            "method",
+                            "address.resolve",
+                            "arguments",
+                            Map.of("selector", Map.of("address", "bad"))),
+                        Map.of("id", "p2", "method", "program.get", "arguments", Map.of()))));
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> partialItems = (List<Map<String, Object>>) partialOk.get("items");
+    assertEquals(2, partialItems.size());
+    assertNotNull(partialItems.get(0).get("error"));
+    assertNotNull(partialItems.get(1).get("result"));
     assertEquals(2, programReads.get());
 
     // prepareDispatch marks batch.query as readOnly and encodes PendingBatchResponse rows.
@@ -395,18 +467,6 @@ class BatchQueryMethodTest {
             () -> registry.dispatch("batch.query", Map.of("items", oversizedItems)));
     assertEquals(413, perItemTooLarge.status());
     assertEquals("response_too_large", perItemTooLarge.error().code());
-    assertEquals(64, memoryReads.get());
-
-    memoryReads.set(0);
-    ApiException allOrNoneTooLarge =
-        assertThrows(
-            ApiException.class,
-            () ->
-                registry.dispatch(
-                    "batch.query",
-                    Map.of("transaction_mode", "all_or_none", "items", oversizedItems)));
-    assertEquals(409, allOrNoneTooLarge.status());
-    assertEquals("batch_rolled_back", allOrNoneTooLarge.error().code());
     assertEquals(64, memoryReads.get());
 
     ApiException timedOut =

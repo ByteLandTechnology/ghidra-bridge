@@ -15911,12 +15911,6 @@
                     "maxItems": !!int "1000"
                     "minItems": !!int "1"
                     "type": "array"
-                  "transaction_mode":
-                    "default": "per_item"
-                    "enum":
-                    - "all_or_none"
-                    - "per_item"
-                    "type": "string"
                 "required":
                 - "items"
                 "type": "object"
@@ -24066,8 +24060,8 @@
       - "items"
       "type": "object"
   "batch.query":
-    "description": "Check a read-only batch. Run its items in order. Use\
-      \ per_item to keep item errors. Use all_or_none to stop after an error."
+    "description": "Check a read-only batch. Run its items in order and\
+      \ keep item errors."
     "effects":
       "allowed_during_analysis": !!bool "true"
       "destructive": !!bool "false"
@@ -26026,12 +26020,6 @@
           "maxItems": !!int "1000"
           "minItems": !!int "1"
           "type": "array"
-        "transaction_mode":
-          "default": "per_item"
-          "enum":
-          - "all_or_none"
-          - "per_item"
-          "type": "string"
       "required":
       - "items"
       "type": "object"

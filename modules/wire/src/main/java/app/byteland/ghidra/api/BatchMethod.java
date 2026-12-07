@@ -81,11 +81,12 @@ final class BatchMethod {
         });
     batchableMethods = Collections.unmodifiableSet(allowedMethods);
     readOnlyBatchableMethods = Collections.unmodifiableSet(allowedReadOnlyMethods);
-    requestSchema = buildRequestSchema(batchableMethods);
-    queryRequestSchema = buildRequestSchema(readOnlyBatchableMethods);
+    requestSchema = buildRequestSchema(batchableMethods, true);
+    queryRequestSchema = buildRequestSchema(readOnlyBatchableMethods, false);
   }
 
-  private Map<String, Object> buildRequestSchema(Set<String> allowedMethods) {
+  private Map<String, Object> buildRequestSchema(
+      Set<String> allowedMethods, boolean allowTransactionMode) {
     List<Map<String, Object>> itemAlternatives = new ArrayList<>();
     allowedMethods.forEach(
         methodName -> {
@@ -103,11 +104,17 @@ final class BatchMethod {
                   ApiVocabulary.METHOD,
                   ApiVocabulary.ARGUMENTS));
         });
+    Map<String, Object> itemsSchema =
+        WireSchema.array(
+            WireSchema.taggedOneOf(ApiVocabulary.METHOD, itemAlternatives), 1, MAX_ITEMS);
+    if (!allowTransactionMode) {
+      return ApiSchemaCatalog.input(
+          ApiSchemaCatalog.props(ApiVocabulary.ITEMS, itemsSchema), ApiVocabulary.ITEMS);
+    }
     return ApiSchemaCatalog.input(
         ApiSchemaCatalog.props(
             ApiVocabulary.ITEMS,
-            WireSchema.array(
-                WireSchema.taggedOneOf(ApiVocabulary.METHOD, itemAlternatives), 1, MAX_ITEMS),
+            itemsSchema,
             ApiVocabulary.TRANSACTION_MODE,
             WireSchema.withDefault(WireSchema.stringEnum("per_item", "all_or_none"), "per_item")),
         ApiVocabulary.ITEMS);
@@ -116,19 +123,23 @@ final class BatchMethod {
   Registration registration() {
     return new Registration(
         batchEffects(batchableMethods),
-        batchCodec(requestSchema, batchableMethods, NOT_BATCHABLE_MESSAGE),
+        batchCodec(requestSchema, batchableMethods, NOT_BATCHABLE_MESSAGE, true),
         batchResponseCodec(batchResultSchema()),
-        request -> executeBatch(request, batchableMethods, NOT_BATCHABLE_MESSAGE));
+        request -> executeBatch(request, batchableMethods, NOT_BATCHABLE_MESSAGE, true));
   }
 
   Registration queryRegistration() {
     return new Registration(
         batchEffects(readOnlyBatchableMethods),
         batchCodec(
-            queryRequestSchema, readOnlyBatchableMethods, NOT_READ_ONLY_BATCHABLE_MESSAGE),
+            queryRequestSchema,
+            readOnlyBatchableMethods,
+            NOT_READ_ONLY_BATCHABLE_MESSAGE,
+            false),
         batchResponseCodec(batchResultSchema()),
         request ->
-            executeBatch(request, readOnlyBatchableMethods, NOT_READ_ONLY_BATCHABLE_MESSAGE));
+            executeBatch(
+                request, readOnlyBatchableMethods, NOT_READ_ONLY_BATCHABLE_MESSAGE, false));
   }
 
   boolean isReadOnly(Map<String, Object> request) {
@@ -178,7 +189,10 @@ final class BatchMethod {
   }
 
   private JsonCodec<Map<String, Object>> batchCodec(
-      Map<String, Object> schema, Set<String> allowedMethods, String invalidMethodMessage) {
+      Map<String, Object> schema,
+      Set<String> allowedMethods,
+      String invalidMethodMessage,
+      boolean allowTransactionMode) {
     Map<String, Object> publishedSchema = WireSchema.snapshot(schema);
     return new JsonCodec<>() {
       @Override
@@ -188,9 +202,12 @@ final class BatchMethod {
               ApiVocabulary.INVALID_TYPE, target + " must be an object", target);
         }
         Map<String, Object> request = stringMap(raw);
-        PreparedBatch prepared = prepareBatch(request, allowedMethods, invalidMethodMessage);
-        request.putIfAbsent(ApiVocabulary.TRANSACTION_MODE, "per_item");
-        return new DecodedBatchRequest(request, prepared, allowedMethods);
+        PreparedBatch prepared =
+            prepareBatch(request, allowedMethods, invalidMethodMessage, allowTransactionMode);
+        if (allowTransactionMode) {
+          request.putIfAbsent(ApiVocabulary.TRANSACTION_MODE, "per_item");
+        }
+        return new DecodedBatchRequest(request, prepared, allowedMethods, allowTransactionMode);
       }
 
       @Override
@@ -268,17 +285,21 @@ final class BatchMethod {
   }
 
   private Object executeBatch(
-      Map<String, Object> request, Set<String> allowedMethods, String invalidMethodMessage) {
+      Map<String, Object> request,
+      Set<String> allowedMethods,
+      String invalidMethodMessage,
+      boolean allowTransactionMode) {
     Deadline deadline = new Deadline(nanoTime, maxDurationMs);
     PreparedBatch batch =
         request instanceof DecodedBatchRequest decoded
                 && decoded.allowedMethods() == allowedMethods
+                && decoded.allowTransactionMode() == allowTransactionMode
             ? decoded.prepared()
-            : prepareBatch(request, allowedMethods, invalidMethodMessage);
+            : prepareBatch(request, allowedMethods, invalidMethodMessage, allowTransactionMode);
     Deadline previous = ACTIVE_DEADLINE.get();
     ACTIVE_DEADLINE.set(deadline);
     try {
-      return "all_or_none".equals(batch.transactionMode())
+      return allowTransactionMode && "all_or_none".equals(batch.transactionMode())
           ? executeAllOrNone(batch.items(), deadline)
           : executePerItem(batch.items(), deadline);
     } catch (BatchLimitException limitError) {
@@ -293,24 +314,33 @@ final class BatchMethod {
   }
 
   private PreparedBatch prepareBatch(
-      Map<String, Object> request, Set<String> allowedMethods, String invalidMethodMessage) {
+      Map<String, Object> request,
+      Set<String> allowedMethods,
+      String invalidMethodMessage,
+      boolean allowTransactionMode) {
     List<PreparedItem> prepared = new ArrayList<>();
     List<Map<String, Object>> violations = new ArrayList<>();
     Set<String> seenIds = new LinkedHashSet<>();
+    Set<String> allowedTopLevelKeys =
+        allowTransactionMode
+            ? Set.of(ApiVocabulary.ITEMS, ApiVocabulary.TRANSACTION_MODE)
+            : Set.of(ApiVocabulary.ITEMS);
     for (String key : request.keySet()) {
-      if (!Set.of(ApiVocabulary.ITEMS, ApiVocabulary.TRANSACTION_MODE).contains(key)) {
+      if (!allowedTopLevelKeys.contains(key)) {
         violations.add(violation("/" + key, "unknown_field", "field is not allowed"));
       }
     }
-    Object rawMode = request.get(ApiVocabulary.TRANSACTION_MODE);
-    if (request.containsKey(ApiVocabulary.TRANSACTION_MODE)
-        && (!(rawMode instanceof String mode)
-            || !Set.of("per_item", "all_or_none").contains(mode))) {
-      violations.add(
-          violation(
-              "/transaction_mode",
-              rawMode instanceof String ? "invalid_enum" : ApiVocabulary.INVALID_TYPE,
-              "transaction_mode must be per_item or all_or_none"));
+    if (allowTransactionMode) {
+      Object rawMode = request.get(ApiVocabulary.TRANSACTION_MODE);
+      if (request.containsKey(ApiVocabulary.TRANSACTION_MODE)
+          && (!(rawMode instanceof String mode)
+              || !Set.of("per_item", "all_or_none").contains(mode))) {
+        violations.add(
+            violation(
+                "/transaction_mode",
+                rawMode instanceof String ? "invalid_enum" : ApiVocabulary.INVALID_TYPE,
+                "transaction_mode must be per_item or all_or_none"));
+      }
     }
     Object rawItems = request.get(ApiVocabulary.ITEMS);
     if (!(rawItems instanceof List<?> items)) {
@@ -416,7 +446,9 @@ final class BatchMethod {
       throw batchValidationFailed(violations);
     }
     String mode =
-        request.get(ApiVocabulary.TRANSACTION_MODE) instanceof String value ? value : "per_item";
+        allowTransactionMode && request.get(ApiVocabulary.TRANSACTION_MODE) instanceof String value
+            ? value
+            : "per_item";
     List<PreparedItem> immutableItems = List.copyOf(prepared);
     boolean readOnly =
         !immutableItems.isEmpty()
@@ -601,12 +633,17 @@ final class BatchMethod {
     private final Map<String, Object> fields;
     private final PreparedBatch prepared;
     private final Set<String> allowedMethods;
+    private final boolean allowTransactionMode;
 
     DecodedBatchRequest(
-        Map<String, Object> fields, PreparedBatch prepared, Set<String> allowedMethods) {
+        Map<String, Object> fields,
+        PreparedBatch prepared,
+        Set<String> allowedMethods,
+        boolean allowTransactionMode) {
       this.fields = Collections.unmodifiableMap(new LinkedHashMap<>(fields));
       this.prepared = prepared;
       this.allowedMethods = allowedMethods;
+      this.allowTransactionMode = allowTransactionMode;
     }
 
     PreparedBatch prepared() {
@@ -615,6 +652,10 @@ final class BatchMethod {
 
     Set<String> allowedMethods() {
       return allowedMethods;
+    }
+
+    boolean allowTransactionMode() {
+      return allowTransactionMode;
     }
 
     @Override

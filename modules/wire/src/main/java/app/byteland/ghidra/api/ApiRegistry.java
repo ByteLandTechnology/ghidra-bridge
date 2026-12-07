@@ -569,8 +569,7 @@ public final class ApiRegistry {
     registerWithCodecs(
         BatchMethod.QUERY_NAME,
         queryRegistration.effects(),
-        "Check a read-only batch. Run its items in order. Use per_item to keep item errors."
-            + " Use all_or_none to stop after an error.",
+        "Check a read-only batch. Run its items in order and keep item errors.",
         queryRegistration.requestCodec(),
         queryRegistration.responseCodec(),
         Set.of(),
