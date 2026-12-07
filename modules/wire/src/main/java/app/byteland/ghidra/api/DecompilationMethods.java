@@ -57,6 +57,10 @@ final class DecompilationMethods implements ApiMethodProvider {
             "c",
             "tokens",
             "lines",
+            ApiVocabulary.LOCAL_VARIABLES,
+            "local_variables.name",
+            "local_variables.data_type",
+            "local_variables.storage",
             "comments",
             "comments_complete",
             "warnings",
@@ -73,7 +77,8 @@ final class DecompilationMethods implements ApiMethodProvider {
                       case "document" -> DecompilationResource.Format.DOCUMENT;
                       default -> DecompilationResource.Format.TEXT;
                     },
-                    integer(request, "timeout_ms", DecompilationService.DEFAULT_TIMEOUT_MS),
+                    BatchMethod.clampTimeoutMs(
+                        integer(request, "timeout_ms", DecompilationService.DEFAULT_TIMEOUT_MS)),
                     bool(request, "include_comments").orElse(false)));
   }
 }
