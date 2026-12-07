@@ -2,6 +2,7 @@ package app.byteland.ghidra.adapter.ghidra.symbol;
 
 import app.byteland.ghidra.adapter.ghidra.AddressUtil;
 import app.byteland.ghidra.adapter.ghidra.CppSymbolNames;
+import app.byteland.ghidra.adapter.ghidra.FieldProjections;
 import app.byteland.ghidra.adapter.ghidra.GhidraSession;
 import app.byteland.ghidra.adapter.ghidra.SymbolTableSnapshot;
 import app.byteland.ghidra.adapter.ghidra.scan.AddressScanRanges;
@@ -16,6 +17,7 @@ import ghidra.program.model.symbol.Symbol;
 import ghidra.program.model.symbol.SymbolIterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 final class SymbolListQueries {
   private final GhidraSession context;
@@ -59,7 +61,7 @@ final class SymbolListQueries {
       String address = AddressUtil.canonicalAddress(symbol.getAddress());
       SymbolResource match =
           matchesSymbol(symbol, normalizedName, filterAddress, query)
-              ? SymbolDescriptions.describe(symbol)
+              ? SymbolDescriptions.describe(symbol, query.fields())
               : null;
       scan.visit(address, CompositeCursor.key(address, String.valueOf(symbol.getID())), match);
       if (scan.stopped()) break;
@@ -77,6 +79,15 @@ final class SymbolListQueries {
       Address filterAddress,
       SymbolQuery query,
       BoundedAddressScan<SymbolResource> scan) {
+    Set<String> fields = query.fields();
+    boolean needId = FieldProjections.allows(fields, "id");
+    boolean needName = FieldProjections.allows(fields, "name");
+    boolean needAddress = FieldProjections.allows(fields, "address");
+    boolean needNamespace = FieldProjections.allows(fields, "namespace");
+    boolean needType = FieldProjections.allows(fields, "type");
+    boolean needSourceType = FieldProjections.allows(fields, "source_type");
+    boolean needPrimary = FieldProjections.allows(fields, "primary");
+    boolean needDemangled = FieldProjections.allows(fields, "demangled_name");
     List<SymbolTableSnapshot.Row> symbols = snapshot.symbols();
     int startIndex = snapshot.lowerBound(iterationStart);
     int size = symbols.size();
@@ -90,7 +101,17 @@ final class SymbolListQueries {
       String idText = row.idText();
       SymbolResource match =
           matchesIndexedSymbol(row, normalizedName, filterAddress, query)
-              ? describeIndexedSymbol(program, row)
+              ? describeIndexedSymbol(
+                  program,
+                  row,
+                  needId,
+                  needName,
+                  needAddress,
+                  needNamespace,
+                  needType,
+                  needSourceType,
+                  needPrimary,
+                  needDemangled)
               : null;
       scan.visit(address, CompositeCursor.key(address, idText), match);
       if (scan.stopped()) break;
@@ -98,20 +119,30 @@ final class SymbolListQueries {
     return scan.finish();
   }
 
-  private SymbolResource describeIndexedSymbol(Program program, SymbolTableSnapshot.Row row) {
-    String name = row.name();
+  private SymbolResource describeIndexedSymbol(
+      Program program,
+      SymbolTableSnapshot.Row row,
+      boolean needId,
+      boolean needName,
+      boolean needAddress,
+      boolean needNamespace,
+      boolean needType,
+      boolean needSourceType,
+      boolean needPrimary,
+      boolean needDemangled) {
+    String name = needName || needDemangled ? row.name() : null;
     String demangled =
-        CppSymbolNames.isMangled(name)
+        needDemangled && CppSymbolNames.isMangled(name)
             ? context.cppSymbols().demangled(program, name, row.address())
             : null;
     return new SymbolResource(
-        row.idText(),
-        name,
-        row.canonicalAddress(),
-        row.namespace(),
-        row.symbolType(),
-        row.sourceType(),
-        row.primary(),
+        needId ? row.idText() : null,
+        needName ? name : null,
+        needAddress ? row.canonicalAddress() : null,
+        needNamespace ? row.namespace() : null,
+        needType ? row.symbolType() : null,
+        needSourceType ? row.sourceType() : null,
+        needPrimary && row.primary(),
         demangled);
   }
 

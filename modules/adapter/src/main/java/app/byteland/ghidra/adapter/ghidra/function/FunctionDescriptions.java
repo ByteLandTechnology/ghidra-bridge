@@ -2,9 +2,12 @@ package app.byteland.ghidra.adapter.ghidra.function;
 
 import app.byteland.ghidra.adapter.ghidra.AddressUtil;
 import app.byteland.ghidra.adapter.ghidra.CppSymbolNames;
+import app.byteland.ghidra.adapter.ghidra.FieldProjections;
 import app.byteland.ghidra.adapter.ghidra.GhidraDataTypeReferences;
+import app.byteland.ghidra.service.datatype.DataTypeReference;
 import app.byteland.ghidra.service.function.FunctionResource;
 import app.byteland.ghidra.service.function.VariableStorageReference;
+import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.Undefined;
@@ -31,64 +34,143 @@ public final class FunctionDescriptions {
   private FunctionDescriptions() {}
 
   static FunctionResource describe(Function function, Set<String> includes) {
-    return describe(function, includes, null);
+    return describe(function, includes, null, null);
   }
 
   static FunctionResource describe(
       Function function, Set<String> includes, HighFunction highFunction) {
-    AddressSetView body = function.getBody();
+    return describe(function, includes, highFunction, null);
+  }
+
+  static FunctionResource describe(Function function, Set<String> includes, Set<String> fields) {
+    return describe(function, includes, null, fields);
+  }
+
+  static FunctionResource describe(
+      Function function, Set<String> includes, HighFunction highFunction, Set<String> fields) {
+    boolean needEntry = FieldProjections.allows(fields, "entry");
+    boolean needName = FieldProjections.allows(fields, "name");
+    boolean needDemangled = FieldProjections.allows(fields, "demangled_name");
+    Address entryPoint = needEntry || needDemangled ? function.getEntryPoint() : null;
+    String name = needName || needDemangled ? function.getName() : null;
+    Integer stackPurgeSize = null;
+    if (FieldProjections.allows(fields, "stack_purge_size")) {
+      int rawPurgeSize = function.getStackPurgeSize();
+      stackPurgeSize = rawPurgeSize < 0 ? null : rawPurgeSize;
+    }
     return new FunctionResource(
-        AddressUtil.canonicalAddress(function.getEntryPoint()),
-        function.getName(),
-        String.valueOf(function.getParentNamespace()),
-        body.isEmpty()
-            ? null
-            : new FunctionResource.Body(
-                AddressUtil.canonicalAddress(body.getMinAddress()),
-                AddressUtil.canonicalAddress(body.getMaxAddress()),
-                body.getNumAddresses()),
-        String.valueOf(function.getSignature()),
-        GhidraDataTypeReferences.toReference(function.getReturnType()),
-        describeStorage(function.getReturn().getVariableStorage()),
-        function.getParameterCount(),
-        String.valueOf(function.getCallingConventionName()),
-        includes.contains("parameters") ? describeParameters(function) : null,
-        includes.contains("locals") ? describeLocalVariables(function, highFunction) : null,
-        function.getComment(),
-        function.isInline(),
-        function.hasNoReturn(),
-        function.hasVarArgs(),
-        function.hasCustomVariableStorage(),
-        function.getStackPurgeSize() < 0 ? null : function.getStackPurgeSize(),
-        function.isExternal(),
-        function.isThunk(),
-        function.getRepeatableComment(),
-        describeTags(function),
-        CppSymbolNames.demangled(
-            function.getProgram(), function.getName(), function.getEntryPoint()));
+        needEntry ? AddressUtil.canonicalAddress(entryPoint) : null,
+        needName ? name : null,
+        FieldProjections.allows(fields, "namespace")
+            ? String.valueOf(function.getParentNamespace())
+            : null,
+        FieldProjections.allows(fields, "body") ? describeBody(function, fields) : null,
+        FieldProjections.allows(fields, "signature")
+            ? String.valueOf(function.getSignature())
+            : null,
+        FieldProjections.allows(fields, "return_type")
+            ? GhidraDataTypeReferences.toReference(function.getReturnType())
+            : null,
+        FieldProjections.allows(fields, "return_storage")
+            ? describeStorage(function.getReturn().getVariableStorage())
+            : null,
+        FieldProjections.allows(fields, "parameter_count") ? function.getParameterCount() : 0,
+        FieldProjections.allows(fields, "calling_convention")
+            ? String.valueOf(function.getCallingConventionName())
+            : null,
+        includes.contains("parameters") && FieldProjections.allows(fields, "parameters")
+            ? describeParameters(function, fields)
+            : null,
+        includes.contains("locals") && FieldProjections.allows(fields, "local_variables")
+            ? describeLocalVariables(function, highFunction, fields)
+            : null,
+        FieldProjections.allows(fields, "comment") ? function.getComment() : null,
+        FieldProjections.allows(fields, "is_inline") && function.isInline(),
+        FieldProjections.allows(fields, "has_no_return") && function.hasNoReturn(),
+        FieldProjections.allows(fields, "has_var_args") && function.hasVarArgs(),
+        FieldProjections.allows(fields, "has_custom_variable_storage")
+            && function.hasCustomVariableStorage(),
+        stackPurgeSize,
+        FieldProjections.allows(fields, "external") && function.isExternal(),
+        FieldProjections.allows(fields, "thunk") && function.isThunk(),
+        FieldProjections.allows(fields, "repeatable_comment")
+            ? function.getRepeatableComment()
+            : null,
+        FieldProjections.allows(fields, "tags") ? describeTags(function) : null,
+        needDemangled
+            ? CppSymbolNames.demangled(function.getProgram(), name, entryPoint)
+            : null);
+  }
+
+  private static FunctionResource.Body describeBody(Function function, Set<String> fields) {
+    AddressSetView body = function.getBody();
+    if (body.isEmpty()) return null;
+    return new FunctionResource.Body(
+        FieldProjections.allowsSubfield(fields, "body", "start")
+            ? AddressUtil.canonicalAddress(body.getMinAddress())
+            : null,
+        FieldProjections.allowsSubfield(fields, "body", "end")
+            ? AddressUtil.canonicalAddress(body.getMaxAddress())
+            : null,
+        FieldProjections.allowsSubfield(fields, "body", "num_addresses")
+            ? body.getNumAddresses()
+            : 0L);
   }
 
   static List<FunctionResource.ParameterResource> describeParameters(Function function) {
+    return describeParameters(function, null);
+  }
+
+  static List<FunctionResource.ParameterResource> describeParameters(
+      Function function, Set<String> fields) {
     List<FunctionResource.ParameterResource> items = new ArrayList<>();
-    for (Parameter parameter : function.getParameters()) items.add(describeParameter(parameter));
+    for (Parameter parameter : function.getParameters()) {
+      items.add(describeParameter(parameter, fields));
+    }
     return List.copyOf(items);
   }
 
   static FunctionResource.ParameterResource describeParameter(Parameter parameter) {
+    return describeParameter(parameter, null);
+  }
+
+  static FunctionResource.ParameterResource describeParameter(
+      Parameter parameter, Set<String> fields) {
     return new FunctionResource.ParameterResource(
-        parameter.getOrdinal(),
-        parameter.getName(),
-        GhidraDataTypeReferences.toReference(parameter.getFormalDataType()),
-        describeStorage(parameter.getVariableStorage()));
+        FieldProjections.allowsSubfield(fields, "parameters", "ordinal")
+            ? parameter.getOrdinal()
+            : 0,
+        FieldProjections.allowsSubfield(fields, "parameters", "name") ? parameter.getName() : null,
+        FieldProjections.allowsSubfield(fields, "parameters", "data_type")
+            ? GhidraDataTypeReferences.toReference(parameter.getFormalDataType())
+            : null,
+        FieldProjections.allowsSubfield(fields, "parameters", "storage")
+            ? describeStorage(parameter.getVariableStorage())
+            : null);
   }
 
   static List<FunctionResource.LocalVariableResource> describeLocalVariables(Function function) {
-    return describeLocalVariables(function, null);
+    return describeLocalVariables(function, null, null);
+  }
+
+  static List<FunctionResource.LocalVariableResource> describeLocalVariables(
+      Function function, Set<String> fields) {
+    return describeLocalVariables(function, null, fields);
   }
 
   /** Merges committed Function DB locals with uncommitted non-parameter {@link HighSymbol}s. */
   public static List<FunctionResource.LocalVariableResource> describeLocalVariables(
       Function function, HighFunction highFunction) {
+    return describeLocalVariables(function, highFunction, null);
+  }
+
+  /** Merges Function DB locals with non-parameter {@link HighSymbol}s for selected fields. */
+  public static List<FunctionResource.LocalVariableResource> describeLocalVariables(
+      Function function, HighFunction highFunction, Set<String> fields) {
+    boolean needName = FieldProjections.allowsSubfield(fields, "local_variables", "name");
+    boolean needDataType =
+        FieldProjections.allowsSubfield(fields, "local_variables", "data_type");
+    boolean needStorage = FieldProjections.allowsSubfield(fields, "local_variables", "storage");
     List<FunctionResource.LocalVariableResource> items = new ArrayList<>();
     Map<String, HighSymbol> highByName = new HashMap<>();
     List<HighSymbol> extraHighSymbols = new ArrayList<>();
@@ -111,27 +193,38 @@ public final class FunctionDescriptions {
       }
     }
 
-    Set<String> seenNames = new HashSet<>();
-    Set<String> seenKeys = new HashSet<>();
+    boolean trackDeduplication = !extraHighSymbols.isEmpty();
+    boolean resolveHighTypes = needDataType && !highByName.isEmpty();
+    Set<String> seenNames = trackDeduplication ? new HashSet<>() : Set.of();
+    Set<String> seenKeys = trackDeduplication ? new HashSet<>() : Set.of();
     for (Variable variable : function.getLocalVariables()) {
-      String name = variable.getName();
-      VariableStorage storage = variable.getVariableStorage();
-      DataType dataType = variable.getDataType();
-      HighSymbol mapped = highByName.get(name);
-      if (mapped != null
-          && Undefined.isUndefined(dataType)
-          && !mapped.isTypeLocked()
-          && mapped.getDataType() != null) {
-        dataType = mapped.getDataType();
+      String name =
+          needName || trackDeduplication || resolveHighTypes ? variable.getName() : null;
+      VariableStorage storage =
+          needStorage || trackDeduplication ? variable.getVariableStorage() : null;
+      String serialization =
+          needStorage || trackDeduplication ? storage.getSerializationString() : null;
+      if (trackDeduplication) {
+        seenNames.add(name);
+        seenKeys.add(serialization + "\0" + name);
       }
-      String serialization = storage.getSerializationString();
-      seenNames.add(name);
-      seenKeys.add(serialization + "\0" + name);
+      DataTypeReference dataTypeRef = null;
+      if (needDataType) {
+        DataType dataType = variable.getDataType();
+        HighSymbol mapped = resolveHighTypes ? highByName.get(name) : null;
+        if (mapped != null
+            && Undefined.isUndefined(dataType)
+            && !mapped.isTypeLocked()
+            && mapped.getDataType() != null) {
+          dataType = mapped.getDataType();
+        }
+        dataTypeRef = GhidraDataTypeReferences.toReference(dataType);
+      }
       items.add(
           new FunctionResource.LocalVariableResource(
-              name,
-              GhidraDataTypeReferences.toReference(dataType),
-              describeStorage(storage)));
+              needName ? name : null,
+              dataTypeRef,
+              needStorage ? VariableStorageReference.serialization(serialization) : null));
     }
 
     for (HighSymbol symbol : extraHighSymbols) {
@@ -151,9 +244,9 @@ public final class FunctionDescriptions {
       }
       items.add(
           new FunctionResource.LocalVariableResource(
-              name,
-              GhidraDataTypeReferences.toReference(dataType),
-              describeStorage(storage)));
+              needName ? name : null,
+              needDataType ? GhidraDataTypeReferences.toReference(dataType) : null,
+              needStorage ? VariableStorageReference.serialization(serialization) : null));
     }
     return List.copyOf(items);
   }

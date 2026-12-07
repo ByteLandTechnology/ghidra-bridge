@@ -32,11 +32,12 @@ final class InstructionMethods implements ApiMethodProvider {
         ApiSchemaCatalog.selectorInput(addressSelector),
         ApiSchemaCatalog.instructionFields(),
         List.of(ApiVocabulary.ADDRESS),
-        request ->
-            registry
-                .services()
-                .listingService()
-                .getInstruction(text(selector(request), ApiVocabulary.ADDRESS)));
+        (request, projectedFields) -> {
+          String address = text(selector(request), ApiVocabulary.ADDRESS);
+          return projectedFields == null
+              ? registry.services().listingService().getInstruction(address)
+              : registry.services().listingService().getInstruction(address, projectedFields);
+        });
     Map<String, Object> flowSelector = ApiSchemaCatalog.flowSelector();
     registry.scanList(
         "instruction.list",
@@ -44,24 +45,32 @@ final class InstructionMethods implements ApiMethodProvider {
             WireSchema.object(ApiSchemaCatalog.props(ApiVocabulary.SELECTOR, flowSelector))),
         ApiSchemaCatalog.instructionFields(),
         List.of(ApiVocabulary.ADDRESS),
-        (request, page) -> {
+        (request, page, projectedFields) -> {
           Map<String, Object> filter = filter(request);
           Object rawSelector = filter.get(ApiVocabulary.SELECTOR);
           AddressScanOptions scan = addressScan(request);
           if (rawSelector instanceof Map<?, ?>) {
-            return registry
-                .services()
-                .listingService()
-                .listInstructions(
-                    flowScope(object(filter, ApiVocabulary.SELECTOR), "/filter/selector"),
-                    scan,
-                    page.limit(),
-                    page.cursor());
+            FlowOverrideScope scope =
+                flowScope(object(filter, ApiVocabulary.SELECTOR), "/filter/selector");
+            return projectedFields == null
+                ? registry
+                    .services()
+                    .listingService()
+                    .listInstructions(scope, scan, page.limit(), page.cursor())
+                : registry
+                    .services()
+                    .listingService()
+                    .listInstructions(scope, scan, page.limit(), page.cursor(), projectedFields);
           }
-          return registry
-              .services()
-              .listingService()
-              .listInstructions(scan, page.limit(), page.cursor());
+          return projectedFields == null
+              ? registry
+                  .services()
+                  .listingService()
+                  .listInstructions(scan, page.limit(), page.cursor())
+              : registry
+                  .services()
+                  .listingService()
+                  .listInstructions(scan, page.limit(), page.cursor(), projectedFields);
         });
     Map<String, Object> flowFilter =
         WireSchema.object(
@@ -80,19 +89,29 @@ final class InstructionMethods implements ApiMethodProvider {
         ApiSchemaCatalog.requiredScanListInput(flowFilter),
         ApiSchemaCatalog.instructionFields(),
         List.of(ApiVocabulary.ADDRESS),
-        (request, page) -> {
+        (request, page, projectedFields) -> {
           Map<String, Object> selected = object(filter(request), ApiVocabulary.SELECTOR);
-          return registry
-              .services()
-              .listingService()
-              .getFlowOverrides(
-                  flowScope(selected, "/filter/selector"),
-                  flowOverrides(
-                      filter(request).get("flow_overrides"),
-                      List.of("branch", "call", "call_return", "return")),
-                  addressScan(request),
-                  page.limit(),
-                  page.cursor());
+          FlowOverrideScope scope = flowScope(selected, "/filter/selector");
+          List<FlowOverrideValue> overrides =
+              flowOverrides(
+                  filter(request).get("flow_overrides"),
+                  List.of("branch", "call", "call_return", "return"));
+          return projectedFields == null
+              ? registry
+                  .services()
+                  .listingService()
+                  .getFlowOverrides(
+                      scope, overrides, addressScan(request), page.limit(), page.cursor())
+              : registry
+                  .services()
+                  .listingService()
+                  .getFlowOverrides(
+                      scope,
+                      overrides,
+                      addressScan(request),
+                      page.limit(),
+                      page.cursor(),
+                      projectedFields);
         });
     registry.writeListResult(
         "flow_override.patch",

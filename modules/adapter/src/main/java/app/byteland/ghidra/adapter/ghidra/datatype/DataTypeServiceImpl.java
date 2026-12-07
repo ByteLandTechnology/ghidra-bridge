@@ -17,6 +17,7 @@ import ghidra.program.model.data.Union;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 public final class DataTypeServiceImpl implements DataTypeService {
@@ -37,19 +38,42 @@ public final class DataTypeServiceImpl implements DataTypeService {
   @Override
   public Page<DataTypeCategoryResource> listCategories(
       String categoryPath, int limit, String cursor) {
-    return DataTypeQueries.listCategories(context, dataTypeManager(), categoryPath, limit, cursor);
+    return listCategories(categoryPath, limit, cursor, null);
+  }
+
+  @Override
+  public Page<DataTypeCategoryResource> listCategories(
+      String categoryPath, int limit, String cursor, Set<String> fields) {
+    return DataTypeQueries.listCategories(
+        context, dataTypeManager(), categoryPath, limit, cursor, fields);
   }
 
   @Override
   public DataTypeResource getDataType(String path) {
-    return DataTypeDescriptions.detail(requireDataType(path));
+    return getDataType(path, null);
+  }
+
+  @Override
+  public DataTypeResource getDataType(String path, Set<String> fields) {
+    return DataTypeDescriptions.detail(requireDataType(path), fields);
   }
 
   @Override
   public Page<DataTypeResource> searchDataTypes(
       String query, String categoryPath, String kind, int limit, String cursor) {
+    return searchDataTypes(query, categoryPath, kind, limit, cursor, null);
+  }
+
+  @Override
+  public Page<DataTypeResource> searchDataTypes(
+      String query,
+      String categoryPath,
+      String kind,
+      int limit,
+      String cursor,
+      Set<String> fields) {
     return DataTypeQueries.searchDataTypes(
-        context, dataTypeManager(), query, categoryPath, kind, limit, cursor);
+        context, dataTypeManager(), query, categoryPath, kind, limit, cursor, fields);
   }
 
   @Override
