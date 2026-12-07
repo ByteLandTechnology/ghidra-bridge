@@ -86,7 +86,13 @@ public final class FunctionDescriptions {
     return describeLocalVariables(function, null);
   }
 
-  /** Merges committed Function DB locals with uncommitted non-parameter {@link HighSymbol}s. */
+  /**
+   * Merges committed Function DB locals with uncommitted non-parameter {@link HighSymbol}s.
+   *
+   * @param function target Ghidra function
+   * @param highFunction decompiled high function, or {@code null}
+   * @return immutable local variable list
+   */
   public static List<FunctionResource.LocalVariableResource> describeLocalVariables(
       Function function, HighFunction highFunction) {
     List<FunctionResource.LocalVariableResource> items = new ArrayList<>();
@@ -158,7 +164,12 @@ public final class FunctionDescriptions {
     return List.copyOf(items);
   }
 
-  /** Returns the canonical {@link VariableStorage} used by Ghidra for {@code symbol}. */
+  /**
+   * Returns the canonical {@link VariableStorage} used by Ghidra for {@code symbol}.
+   *
+   * @param symbol decompiler high symbol, or {@code null}
+   * @return canonical variable storage, or {@code null} if unavailable
+   */
   public static VariableStorage effectiveStorage(HighSymbol symbol) {
     if (symbol == null || symbol.getFirstWholeMap() == null) {
       return null;

@@ -26,6 +26,9 @@ import ghidra.util.exception.InvalidInputException;
 import java.util.Objects;
 import java.util.Set;
 
+/**
+ * Ghidra-backed implementation of {@link FunctionService}.
+ */
 public final class FunctionServiceImpl implements FunctionService {
   private final GhidraSession context;
   private final DecompilerPool decompilerPool;
@@ -34,12 +37,23 @@ public final class FunctionServiceImpl implements FunctionService {
   private final FunctionRelationQueries relationQueries;
   private final FunctionMutations.ParameterDataTypeResolver dataTypeResolver;
 
+  /**
+   * Creates a function service bound to a Ghidra session.
+   *
+   * @param context active Ghidra session
+   */
   public FunctionServiceImpl(GhidraSession context) {
     this(
         Objects.requireNonNull(context, "context"),
         DecompilerPool.forSession(context));
   }
 
+  /**
+   * Creates a function service bound to a Ghidra session and a shared decompiler pool.
+   *
+   * @param context active Ghidra session
+   * @param decompilerPool shared decompiler pool
+   */
   public FunctionServiceImpl(GhidraSession context, DecompilerPool decompilerPool) {
     this.context = Objects.requireNonNull(context, "context");
     this.decompilerPool = Objects.requireNonNull(decompilerPool, "decompilerPool");

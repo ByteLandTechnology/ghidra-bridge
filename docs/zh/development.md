@@ -90,9 +90,24 @@ bash .github/scripts/verify-repository-hygiene.sh
 ./gradlew --no-daemon verifyArchitecture
 ```
 
+如需在本地开发时单独运行编译器 lint、Javadoc 或单元测试检查，请运行：
+
+```bash
+# 使用 Java 21 lint 编译主代码、测试代码与生成脚本类
+./gradlew --no-daemon classes testClasses compileGeneratedScripts
+
+# 检查所有 Java 子项目的 Javadoc 注释与标签
+./gradlew --no-daemon javadoc
+
+# 运行所有 Java 子项目的单元测试
+./gradlew --no-daemon test
+```
+
 验证套件执行以下检查：
 - **工作流与脚本检查**：`actionlint` 与 `shellcheck` 校验 GitHub Actions 工作流、复合操作和 Shell 脚本。
 - **仓库卫生**：`verify-repository-hygiene.sh` 检查跟踪文件、重复文件、仓库链接与 MCP 工具名。
+- **编译器 Lint**：Java 与生成脚本编译任务在 Java 21 上使用 `-Xlint:all` 与 `-Werror`。
+- **Javadoc**：`javadoc` 使用 `-Xdoclint:all` 与 `-Werror` 检查所有 Java 子项目。
 - **单元测试**：`check` 运行所有 Java 模块的 JUnit 测试。
 - **架构隔离**：`verifyArchitecture` 确保仅 adapter 和 launcher 允许导入 Ghidra 类。
 - **契约一致性**：`verifyApiContracts` 确保文档契约与代码完全一致。

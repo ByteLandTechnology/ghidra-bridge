@@ -22,7 +22,19 @@ import java.util.function.LongSupplier;
 public final class SymbolTableSnapshot {
   static final int MAX_SCAN_STEPS_PER_LOCK = 1024;
 
-  /** Detached memory-symbol row ordered by {@code (address, id)} for {@code symbol.list} scans. */
+  /**
+   * Detached memory-symbol row ordered by {@code (address, id)} for {@code symbol.list} scans.
+   *
+   * @param id Ghidra symbol identifier
+   * @param idText decimal text form of {@code id}
+   * @param address Ghidra symbol address
+   * @param canonicalAddress canonical {@code <space>:<hex>} address text
+   * @param name raw symbol name
+   * @param namespace parent namespace path, or {@code null}
+   * @param symbolType Ghidra symbol type text, or {@code null}
+   * @param sourceType Ghidra symbol source text
+   * @param primary {@code true} if this symbol is the primary symbol at its address
+   */
   public record Row(
       long id,
       String idText,
@@ -66,10 +78,21 @@ public final class SymbolTableSnapshot {
     this.symbols = List.copyOf(symbols);
   }
 
+  /**
+   * Returns the immutable address-ordered list of symbol rows in this snapshot.
+   *
+   * @return symbol rows ordered by address and symbol ID
+   */
   public List<Row> symbols() {
     return symbols;
   }
 
+  /**
+   * Finds the first row index whose symbol address is greater than or equal to {@code target}.
+   *
+   * @param target lower-bound address to locate
+   * @return first matching row index, or {@code symbols().size()} when none match
+   */
   public int lowerBound(Address target) {
     int low = 0;
     int high = symbols.size();

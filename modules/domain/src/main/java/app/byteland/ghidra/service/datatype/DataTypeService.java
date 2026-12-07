@@ -7,7 +7,9 @@ import java.util.List;
  * Manages data types, structures, and category hierarchies.
  */
 public interface DataTypeService {
+  /** Maximum byte size for a structure definition. */
   int MAX_STRUCT_SIZE = 1_048_576;
+  /** Maximum number of defined components in one structure or union operation. */
   int MAX_DEFINED_COMPONENTS = 1_000;
 
   /**

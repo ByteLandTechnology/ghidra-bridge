@@ -19,10 +19,18 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.Supplier;
 
+/**
+ * Ghidra-backed implementation of {@link DataTypeService}.
+ */
 public final class DataTypeServiceImpl implements DataTypeService {
   private final GhidraSession context;
   private final Supplier<DataTypeManager> dataTypeManagerSupplier;
 
+  /**
+   * Creates a data type service bound to a Ghidra session.
+   *
+   * @param context active Ghidra session
+   */
   public DataTypeServiceImpl(GhidraSession context) {
     this.context = Objects.requireNonNull(context, "context");
     this.dataTypeManagerSupplier = () -> context.currentProgram().getDataTypeManager();

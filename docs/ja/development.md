@@ -90,9 +90,24 @@ Ghidra をインストールしていない環境でモジュールのインポ�
 ./gradlew --no-daemon verifyArchitecture
 ```
 
+ローカルでの作業中にコンパイラ lint、Javadoc、または単体テストを個別に実行するには、次を実行します:
+
+```bash
+# Java 21 の lint を有効にしてメイン、テスト、生成スクリプトの各クラスをコンパイル
+./gradlew --no-daemon classes testClasses compileGeneratedScripts
+
+# 全 Java サブプロジェクトの Javadoc コメントとタグを検査
+./gradlew --no-daemon javadoc
+
+# 全 Java サブプロジェクトの単体テストを実行
+./gradlew --no-daemon test
+```
+
 検証タスクは以下を厳格に検査します:
 - **ワークフローとシェルスクリプト**: `actionlint` と `shellcheck` が GitHub Actions ワークフロー、複合アクション、シェルスクリプトを検証します。
 - **リポジトリ衛生**: `verify-repository-hygiene.sh` が追跡ファイル、重複ファイル、URL、MCP ツール名を検証します。
+- **コンパイラ lint**: Java および生成スクリプトのコンパイルタスクは Java 21 で `-Xlint:all` と `-Werror` を使用します。
+- **Javadoc**: `javadoc` が `-Xdoclint:all` と `-Werror` で全 Java サブプロジェクトを検査します。
 - **単体テスト**: `check` が全 Java モジュールの JUnit テストを実行します。
 - **アーキテクチャ境界**: `verifyArchitecture` により、adapter と launcher 以外での Ghidra クラスのインポートが禁止されます。
 - **規約ドリフト検出**: `verifyApiContracts` により、ドキュメント規約とコードの一致が確認されます。

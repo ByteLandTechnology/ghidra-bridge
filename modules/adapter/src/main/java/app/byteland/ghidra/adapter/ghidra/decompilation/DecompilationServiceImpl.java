@@ -19,11 +19,19 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
+/**
+ * Ghidra-backed implementation of {@link DecompilationService}.
+ */
 public final class DecompilationServiceImpl implements DecompilationService {
   private final GhidraSession context;
   private final DecompilerPool decompilerPool;
   private final LongSupplier nanoTime;
 
+  /**
+   * Creates a decompilation service with a pooled decompiler for the active program.
+   *
+   * @param context active Ghidra session
+   */
   public DecompilationServiceImpl(GhidraSession context) {
     this(
         DecompilerPool.forSession(Objects.requireNonNull(context, "context")),
@@ -52,7 +60,13 @@ public final class DecompilationServiceImpl implements DecompilationService {
     this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
   }
 
-  /** Creates a decompilation service that shares {@code decompilerPool}. */
+  /**
+   * Creates a decompilation service that shares {@code decompilerPool}.
+   *
+   * @param context active Ghidra session
+   * @param decompilerPool shared decompiler pool
+   * @return decompilation service instance
+   */
   public static DecompilationServiceImpl withPool(
       GhidraSession context, DecompilerPool decompilerPool) {
     return new DecompilationServiceImpl(
@@ -81,7 +95,11 @@ public final class DecompilationServiceImpl implements DecompilationService {
     return decompile(function, timeout, format, includeComments);
   }
 
-  /** Closes and removes the decompiler pool for a closed program. */
+  /**
+   * Closes and removes the decompiler pool for a closed program.
+   *
+   * @param program closed Ghidra program, or {@code null}
+   */
   public void releaseProgram(Program program) {
     decompilerPool.releaseProgram(program);
   }

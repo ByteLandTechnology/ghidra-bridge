@@ -45,19 +45,36 @@ public final class DecompilerPool implements AutoCloseable {
     this.fallbackProgram = Objects.requireNonNull(fallbackProgram, "fallbackProgram");
   }
 
-  /** Creates a bounded decompiler pool for {@code program}. */
+  /**
+   * Creates a bounded decompiler pool for {@code program}.
+   *
+   * @param program target Ghidra program
+   * @return bounded decompiler pool
+   */
   public static DecompilerPool create(Program program) {
     Objects.requireNonNull(program, "program");
     return new DecompilerPool(DecompilerPoolFactory.create(program), () -> program);
   }
 
-  /** Creates a decompiler pool that keeps one bounded pool for each open program. */
+  /**
+   * Creates a decompiler pool that keeps one bounded pool for each open program.
+   *
+   * @param context active Ghidra session
+   * @return session decompiler pool
+   */
   public static DecompilerPool forSession(GhidraSession context) {
     Objects.requireNonNull(context, "context");
     return new DecompilerPool(context::currentProgramOrNull);
   }
 
-  /** Decompiles {@code function} with a bounded timeout and comment display mode. */
+  /**
+   * Decompiles {@code function} with a bounded timeout and comment display mode.
+   *
+   * @param function target Ghidra function
+   * @param timeoutMs timeout in milliseconds
+   * @param includeComments {@code true} to render program comments in decompiler output
+   * @return Ghidra decompilation results
+   */
   public DecompileResults decompile(Function function, int timeoutMs, boolean includeComments) {
     Objects.requireNonNull(function, "function");
     LeasePool<DecompInterface> pool = poolFor(function.getProgram());
@@ -71,7 +88,12 @@ public final class DecompilerPool implements AutoCloseable {
     }
   }
 
-  /** Decompiles {@code function} with default options and returns its {@link HighFunction}. */
+  /**
+   * Decompiles {@code function} with default options and returns its {@link HighFunction}.
+   *
+   * @param function target Ghidra function, or {@code null}
+   * @return decompiled {@link HighFunction}, or {@code null} if unavailable
+   */
   public HighFunction decompileHighFunction(Function function) {
     if (function == null || function.isExternal()) {
       return null;
@@ -85,7 +107,11 @@ public final class DecompilerPool implements AutoCloseable {
     return results != null && results.decompileCompleted() ? results.getHighFunction() : null;
   }
 
-  /** Closes and removes the decompiler pool for a closed program. */
+  /**
+   * Closes and removes the decompiler pool for a closed program.
+   *
+   * @param program closed Ghidra program, or {@code null}
+   */
   public void releaseProgram(Program program) {
     if (program == null) {
       return;
