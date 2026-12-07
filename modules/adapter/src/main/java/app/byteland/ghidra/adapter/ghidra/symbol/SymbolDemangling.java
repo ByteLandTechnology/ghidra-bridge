@@ -26,6 +26,7 @@ final class SymbolDemangling {
     }
 
     return context.withTransaction(
+        "symbol.demangle",
         () -> {
           var program = context.currentProgram();
           var monitor = context.flatApi().getMonitor();
