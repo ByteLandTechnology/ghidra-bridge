@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.8.0](https://github.com/ByteLandTechnology/ghidra-bridge/compare/v1.7.0...v1.8.0) (2026-12-07)
+
+
+### Features
+
+* extend list methods with scopes and relation fields ([#54](https://github.com/ByteLandTechnology/ghidra-bridge/issues/54)) ([38faf24](https://github.com/ByteLandTechnology/ghidra-bridge/commit/38faf2428e064b1b1d7e223b79f473a9784f8fd7))
+* unify decompiler locals and storage-keyed patches ([#53](https://github.com/ByteLandTechnology/ghidra-bridge/issues/53)) ([2e34dda](https://github.com/ByteLandTechnology/ghidra-bridge/commit/2e34dda0dbcca062c643df6ec351b000c11bfb22))
+
+
+### Bug Fixes
+
+* limit batch response size and execution time ([#83](https://github.com/ByteLandTechnology/ghidra-bridge/issues/83)) ([1c65413](https://github.com/ByteLandTechnology/ghidra-bridge/commit/1c65413c469a2470a21d0ea498b769f89819ca13))
+
 ## [1.7.0](https://github.com/ByteLandTechnology/ghidra-bridge/compare/v1.6.0...v1.7.0) (2026-11-30)
 
 
