@@ -9,11 +9,13 @@ import app.byteland.ghidra.service.memory.MemoryService;
 
 public final class MemoryServiceImpl implements MemoryService {
   private final MemoryBlockQueries memoryBlockQueries;
+  private final MemoryBlockMutations memoryBlockMutations;
   private final MemoryRangeQueries memoryRangeQueries;
   private final MemoryMutations memoryMutations;
 
   public MemoryServiceImpl(GhidraSession context) {
     this.memoryBlockQueries = new MemoryBlockQueries(context);
+    this.memoryBlockMutations = new MemoryBlockMutations(context);
     this.memoryRangeQueries = new MemoryRangeQueries(context, MemoryService.MAX_RANGE_LENGTH);
     this.memoryMutations = new MemoryMutations(context);
   }
@@ -27,6 +29,11 @@ public final class MemoryServiceImpl implements MemoryService {
   @Override
   public MemoryBlockResource getMemoryBlockByName(String rawName) {
     return memoryBlockQueries.getMemoryBlockByName(rawName);
+  }
+
+  @Override
+  public MemoryBlockResource createMemoryBlock(MemoryBlockCreateRequest request) {
+    return memoryBlockMutations.createMemoryBlock(request);
   }
 
   @Override
