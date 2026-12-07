@@ -743,6 +743,55 @@ def run_test(headless, root):
             assert "label_renamed(" in caller_after["c"]
             assert "label_only(" not in caller_after["c"]
 
+            queried = tool(48, "ghidra_batch", {
+                "operation": "query",
+                "params": {
+                    "items": [
+                        {"id": "prog", "method": "program.get", "arguments": {}},
+                        {"id": "fn", "method": "function.get", "arguments": selector("func_a")},
+                    ],
+                },
+            })["result"]
+            assert [row["id"] for row in queried["items"]] == ["prog", "fn"]
+            assert queried["items"][1]["result"]["name"] == "func_a_renamed"
+
+            rejected_batch = tool(49, "ghidra_batch", {
+                "operation": "query",
+                "params": {
+                    "items": [
+                        {
+                            "id": "mut",
+                            "method": "comment.create",
+                            "arguments": {
+                                "resource": {
+                                    "address": symbols["func_a"],
+                                    "type": "plate",
+                                    "text": "note",
+                                },
+                            },
+                        },
+                    ],
+                },
+            }, success=False)
+            assert rejected_batch["code"] == "validation_failed", rejected_batch
+
+            query_help = tool(78, "ghidra_help", {
+                "domain": "batch",
+                "operation": "query",
+            })
+            assert list(query_help["inputSchema"]["properties"].keys()) == ["items"], query_help
+
+            rejected_mode = tool(79, "ghidra_batch", {
+                "operation": "query",
+                "params": {
+                    "transaction_mode": "per_item",
+                    "items": [
+                        {"id": "prog", "method": "program.get", "arguments": {}},
+                    ],
+                },
+            }, success=False)
+            assert rejected_mode["code"] == "validation_failed", rejected_mode
+
             function(50, "create", {
                 "resource": {"entry": symbols["helper_calc"], "name": "helper_calc"},
                 "disassemble": True,

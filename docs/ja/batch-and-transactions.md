@@ -1,11 +1,12 @@
 # バッチとトランザクション (Batch and Transactions)
 
-`batch.execute` メソッドは、1 回のリクエストで複数の API 操作を実行します。
-トランザクションモードと 1 〜 1000 個の項目リストを受け取ります。
+`batch.query` と `batch.execute` メソッドは、1 回のリクエストで複数の API 操作を実行します。
+`batch.query` は読み取り専用のバッチ可能な操作のみを受け付け、`batch.execute` は読み取り専用および変更の両方のバッチ可能な操作を受け付けます。
+いずれも 1 〜 1000 個の項目リスト (`items`) を受け取ります。省略可能な `transaction_mode` を受け付けるのは `batch.execute` のみです。
 
 ## リクエスト構造
 
-バッチリクエストは `transaction_mode` と `items` 配列を指定します:
+`batch.execute` リクエストは省略可能な `transaction_mode` と `items` 配列を指定します。`batch.query` リクエストは `items` のみを受け付け、`transaction_mode` を拒否します:
 
 ```json
 {
@@ -34,7 +35,8 @@
 }
 ```
 
-`transaction_mode` プロパティは省略可能です。デフォルトは `per_item` です。
+`batch.execute` では `transaction_mode` プロパティは省略可能で、デフォルトは `per_item` です。
+`batch.query` はトランザクションを開始せずに読み取り専用項目を順次実行し、各項目のエラー行をレスポンスに保持します。
 
 すべての項目で以下が必須です:
 - `id`: バッチ内で一意な空でない文字列。
@@ -58,13 +60,14 @@
 - `program.save`
 - `analysis.start`
 - `session.shutdown`
+- `batch.query`
 - `batch.execute`
 
-上記メソッドを含めると事前検証エラーとなります。
+上記メソッドを含めると事前検証エラーとなります。さらに、`batch.query` は事前検証段階で変更メソッドを `code=validation_failed` で拒否します。
 
-## トランザクションモード
+## トランザクションモード (`batch.execute`)
 
-呼び出し元は 2 つのトランザクションモードのいずれかを選択します。
+`batch.execute` では、呼び出し元は 2 つのトランザクションモードのいずれかを選択します。
 
 ### 1. `all_or_none` (アトミック実行)
 
@@ -84,7 +87,7 @@
 
 ## 実行制限
 
-各 `batch.execute` 呼び出しにはレスポンスサイズと実行時間の制限が適用されます:
+各 `batch.query` および `batch.execute` 呼び出しにはレスポンスサイズと実行時間の制限が適用されます:
 - **レスポンスサイズ上限 (`8 MiB`)**: シリアライズ後のバッチ結果は `8,388,608` UTF-8 バイトを超えることはできません。上限を超えると、`per_item` モードでは残りの項目を中止して HTTP ステータス `413` (`code=response_too_large`) を返し、`all_or_none` モードではトランザクションをロールバックして `409` (`code=batch_rolled_back`) を返します。
 - **実行期限 (`60,000 ms`)**: バッチ全体の実行時間は 60 秒に制限され、スキャン操作および `decompilation.get` 項目の `timeout_ms` はバッチの残り時間にクランプされます。残り時間がなくなった場合やスレッドが中断された場合は HTTP ステータス `408` (`code=operation_timed_out`) で停止し、`all_or_none` モードではそれまでの変更がロールバックされます。
 

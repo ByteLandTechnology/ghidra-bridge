@@ -565,6 +565,16 @@ public final class ApiRegistry {
               }
             },
             nanoTime);
+    BatchMethod.Registration queryRegistration = batchMethod.queryRegistration();
+    registerWithCodecs(
+        BatchMethod.QUERY_NAME,
+        queryRegistration.effects(),
+        "Check a read-only batch. Run its items in order and keep item errors.",
+        queryRegistration.requestCodec(),
+        queryRegistration.responseCodec(),
+        Set.of(),
+        List.of(),
+        queryRegistration.handler());
     BatchMethod.Registration registration = batchMethod.registration();
     registerWithCodecs(
         BatchMethod.NAME,
@@ -722,6 +732,7 @@ public final class ApiRegistry {
       case "save" -> "Save the active program to its project file.";
       case ApiVocabulary.START -> "Start automatic analysis of the active program.";
       case "shutdown" -> "Stop the current Ghidra Bridge session.";
+      case "query" -> "Run a read-only batch of methods in order.";
       case "execute" -> "Run a batch of methods in order.";
       default -> "Run the " + name + " method.";
     };
