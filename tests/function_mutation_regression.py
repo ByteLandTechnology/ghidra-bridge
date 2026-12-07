@@ -42,6 +42,9 @@ TEXT_OFFSET = 0x1000
 # 0x1b helper_calc:    mov (%rdi), %eax; imul $3, %eax, %eax; add $7, %eax; ret
 # 0x24 locals_target:  stack + register locals calling helper_calc twice
 # 0x4f hash_target:    mov $5, %eax; xchg %eax, (%rdi); imul $3, %eax, %eax; add (%rdi), %eax; ret
+# 0x5c leaf_callee:    mov $7, %eax; ret
+# 0x62 mid_callee:     push %rbp; call leaf_callee; call leaf_callee; pop %rbp; ret
+# 0x6f root_caller:    push %rbp; cmp $0, %edi; je .Lskip_call; call mid_callee; pop %rbp; ret
 TEXT_BYTES = bytes.fromhex(
     "c3"
     "55eb03"
@@ -55,6 +58,9 @@ TEXT_BYTES = bytes.fromhex(
     "8b076bc00383c007c3"
     "554889e5534883ec18897dec488d7dece8e2ffffff89c3488d7dece8d7ffffff01d80345ec488b5df8c9c3"
     "b80500000087076bc0030307c3"
+    "b807000000c3"
+    "55e8f4ffffffe8efffffff5dc3"
+    "5583ff007405e8e8ffffff5dc3"
 )
 
 SYMBOL_OFFSETS = (
@@ -70,6 +76,9 @@ SYMBOL_OFFSETS = (
     ("helper_calc", 0x1B),
     ("locals_target", 0x24),
     ("hash_target", 0x4F),
+    ("leaf_callee", 0x5C),
+    ("mid_callee", 0x62),
+    ("root_caller", 0x6F),
 )
 
 
@@ -964,6 +973,111 @@ def run_test(headless, root):
                 },
             })["result"]
             assert "factor_ptr" in helper_decomp_after["c"], helper_decomp_after["c"]
+
+            leaf = function(78, "create", {
+                "resource": {"entry": symbols["leaf_callee"], "name": "leaf_callee"},
+                "disassemble": True,
+            })["result"]
+            mid = function(79, "create", {
+                "resource": {"entry": symbols["mid_callee"], "name": "mid_callee"},
+                "disassemble": True,
+            })["result"]
+            root_fn = function(80, "create", {
+                "resource": {"entry": symbols["root_caller"], "name": "root_caller"},
+                "disassemble": True,
+            })["result"]
+
+            callees_p1 = function(81, "call.list", {
+                "filter": {"entry": mid["entry"], "direction": "callees"},
+                "page": {"limit": 1},
+            })["result"]
+            assert len(callees_p1["items"]) == 1
+            assert callees_p1["items"][0]["entry"] == leaf["entry"]
+            assert callees_p1["items"][0]["call_site"]
+            callees_p2 = function(82, "call.list", {
+                "filter": {"entry": mid["entry"], "direction": "callees"},
+                "page": {"limit": 1, "cursor": callees_p1["next_cursor"]},
+            })["result"]
+            assert len(callees_p2["items"]) == 1
+            assert callees_p2["items"][0]["entry"] == leaf["entry"]
+            assert callees_p2["items"][0]["call_site"] != callees_p1["items"][0]["call_site"]
+            assert "next_cursor" not in callees_p2
+
+            incoming = function(83, "call.list", {
+                "filter": {"entry": leaf["entry"], "direction": "callers"},
+            })["result"]["items"]
+            assert [row["call_site"] for row in incoming] == [
+                callees_p1["items"][0]["call_site"],
+                callees_p2["items"][0]["call_site"],
+            ]
+
+            graph = function(84, "call_graph.get", {
+                "selector": {"entry": mid["entry"]},
+                "callers_depth": 2,
+                "callees_depth": 2,
+            })["result"]
+            assert graph["root"] == mid["entry"]
+            assert graph["limited"] is False
+            node_entries = {node["entry"] for node in graph["nodes"]}
+            assert node_entries == {root_fn["entry"], mid["entry"], leaf["entry"]}
+            edge_map = {(edge["from"], edge["to"]): edge["sites"] for edge in graph["edges"]}
+            assert len(edge_map[(mid["entry"], leaf["entry"])]) == 2
+            assert len(edge_map[(root_fn["entry"], mid["entry"])]) == 1
+
+            capped_graph = function(85, "call_graph.get", {
+                "selector": {"entry": mid["entry"]},
+                "callers_depth": 2,
+                "callees_depth": 2,
+                "max_nodes": 2,
+            })["result"]
+            assert capped_graph["limited"] is True
+            assert len(capped_graph["nodes"]) == 2
+
+            blocks = tool(86, "ghidra_listing", {
+                "operation": "basic_block.list",
+                "params": {
+                    "filter": {"selector": {"kind": "function", "entry": root_fn["entry"]}},
+                },
+            })["result"]["items"]
+            assert len(blocks) == 3
+            assert blocks[0]["start"] == root_fn["entry"]
+            assert blocks[0]["flow_type"] == "CONDITIONAL_JUMP"
+            dest_types = {edge["type"] for edge in blocks[0]["destinations"]}
+            assert dest_types == {"CONDITIONAL_JUMP", "FALL_THROUGH"}
+            for block in blocks:
+                for edge in block["destinations"]:
+                    assert "CALL" not in edge["type"]
+
+            refs_fn = tool(87, "ghidra_reference", {
+                "operation": "list",
+                "params": {
+                    "filter": {
+                        "direction": "from",
+                        "selector": {"kind": "function", "entry": mid["entry"]},
+                    },
+                    "page": {"limit": 1},
+                },
+            })["result"]
+            assert len(refs_fn["items"]) == 1
+            assert refs_fn["items"][0]["from_function"] == {
+                "entry": mid["entry"],
+                "name": "mid_callee",
+            }
+            assert refs_fn["items"][0]["to_function"] == {
+                "entry": leaf["entry"],
+                "name": "leaf_callee",
+            }
+            refs_fn_p2 = tool(88, "ghidra_reference", {
+                "operation": "list",
+                "params": {
+                    "filter": {
+                        "direction": "from",
+                        "selector": {"kind": "function", "entry": mid["entry"]},
+                    },
+                    "page": {"limit": 10, "cursor": refs_fn["next_cursor"]},
+                },
+            })["result"]
+            assert len(refs_fn_p2["items"]) >= 1
             print("Function mutation regression checks passed")
         except BaseException as exc:
             primary_error = exc

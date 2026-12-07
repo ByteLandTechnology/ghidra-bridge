@@ -77,6 +77,7 @@ class McpServerContractTest {
 
     Map<String, Object> listing = toolByName(tools, "ghidra_listing");
     assertTrue(((String) listing.get("description")).contains("data units"));
+    assertTrue(((String) listing.get("description")).contains("basic blocks"));
 
     Map<String, Object> decompilation = toolByName(tools, "ghidra_decompilation");
     assertEquals(

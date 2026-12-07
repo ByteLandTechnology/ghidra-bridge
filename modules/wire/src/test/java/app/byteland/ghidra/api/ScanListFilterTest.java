@@ -100,21 +100,24 @@ class ScanListFilterTest {
       }
     }
 
-    for (String legacyKey : List.of("start", "end")) {
-      Map<String, Object> flowFilter = new LinkedHashMap<>();
-      flowFilter.put("selector", Map.of("kind", "address", "address", "0x1000"));
-      flowFilter.put(legacyKey, "0x1000");
-      Map<String, Object> params = Map.of("filter", flowFilter);
+    for (String requiredSelectorMethod : List.of("flow_override.list", "basic_block.list")) {
+      for (String legacyKey : List.of("start", "end")) {
+        Map<String, Object> flowFilter = new LinkedHashMap<>();
+        flowFilter.put("selector", Map.of("kind", "address", "address", "0x1000"));
+        flowFilter.put(legacyKey, "0x1000");
+        Map<String, Object> params = Map.of("filter", flowFilter);
 
-      ApiException directError =
-          assertThrows(
-              ApiException.class, () -> harness.registry.dispatch("flow_override.list", params));
-      assertEquals(400, directError.status());
-      assertEquals("unknown_field", directError.error().code());
-      assertEquals("/filter/" + legacyKey, directError.error().target());
+        ApiException directError =
+            assertThrows(
+                ApiException.class,
+                () -> harness.registry.dispatch(requiredSelectorMethod, params));
+        assertEquals(400, directError.status());
+        assertEquals("unknown_field", directError.error().code());
+        assertEquals("/filter/" + legacyKey, directError.error().target());
 
-      assertBatchUnknownField(
-          harness.registry, "flow_override.list", params, "/filter/" + legacyKey);
+        assertBatchUnknownField(
+            harness.registry, requiredSelectorMethod, params, "/filter/" + legacyKey);
+      }
     }
   }
 
@@ -171,6 +174,13 @@ class ScanListFilterTest {
             "filter", Map.of("selector", Map.of("kind", "address", "address", "0x1000")),
             "scan", Map.of("timeout_ms", 1800)));
     assertEquals(new AddressScanOptions(null, null, 1800), harness.lastScan.get());
+
+    harness.registry.dispatch(
+        "basic_block.list",
+        Map.of(
+            "filter", Map.of("selector", Map.of("kind", "address", "address", "0x1000")),
+            "scan", Map.of("timeout_ms", 1900)));
+    assertEquals(new AddressScanOptions(null, null, 1900), harness.lastScan.get());
   }
 
   @Test
@@ -328,6 +338,7 @@ class ScanListFilterTest {
                               ? (AddressScanOptions) args[1]
                               : (AddressScanOptions) args[0];
                       case "getFlowOverrides" -> (AddressScanOptions) args[2];
+                      case "listBasicBlocks" -> (AddressScanOptions) args[1];
                       default -> throw new AssertionError(method);
                     };
                 lastScan.set(scan);
@@ -337,6 +348,7 @@ class ScanListFilterTest {
                       case "listInstructions" ->
                           args.length == 4 ? (Integer) args[2] : (Integer) args[1];
                       case "getFlowOverrides" -> (Integer) args[3];
+                      case "listBasicBlocks" -> (Integer) args[3];
                       default -> 100;
                     };
                 return emptyScannedPage(scan, limit);
