@@ -92,6 +92,40 @@ class AnalysisMethodsTest {
     current.set(
         new AnalysisResource(
             AnalysisResource.Kind.BRIDGE,
+            AnalysisResource.Status.COMPLETED,
+            true,
+            "task-1",
+            Instant.parse("2026-01-01T00:00:00Z"),
+            Instant.parse("2026-01-01T00:00:02Z"),
+            100.0,
+            "Analysis completed",
+            null));
+
+    Map<?, ?> completed = (Map<?, ?>) registry.dispatch("analysis.get", Map.of());
+    assertEquals("completed", completed.get("status"));
+    assertEquals("Analysis completed", completed.get("message"));
+    assertFalse(completed.containsKey("error"));
+
+    current.set(
+        new AnalysisResource(
+            AnalysisResource.Kind.BRIDGE,
+            AnalysisResource.Status.CANCELLED,
+            false,
+            "task-1",
+            Instant.parse("2026-01-01T00:00:00Z"),
+            Instant.parse("2026-01-01T00:00:03Z"),
+            37.5,
+            "Analysis cancelled",
+            "analysis cancelled"));
+
+    Map<?, ?> cancelled = (Map<?, ?>) registry.dispatch("analysis.get", Map.of());
+    assertEquals("cancelled", cancelled.get("status"));
+    assertEquals("Analysis cancelled", cancelled.get("message"));
+    assertEquals("analysis cancelled", cancelled.get("error"));
+
+    current.set(
+        new AnalysisResource(
+            AnalysisResource.Kind.BRIDGE,
             AnalysisResource.Status.FAILED,
             false,
             "task-1",

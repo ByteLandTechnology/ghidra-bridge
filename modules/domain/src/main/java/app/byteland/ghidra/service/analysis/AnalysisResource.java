@@ -13,7 +13,7 @@ import java.time.Instant;
  * @param finishedAt timestamp when task finished
  * @param progress completion percentage from 0 to 100, or null if unknown
  * @param message current human-readable phase or status message, or null if unavailable
- * @param error terminal failure description when status is failed, or null otherwise
+ * @param error terminal failure or cancellation reason, or null
  */
 public record AnalysisResource(
     Kind kind,

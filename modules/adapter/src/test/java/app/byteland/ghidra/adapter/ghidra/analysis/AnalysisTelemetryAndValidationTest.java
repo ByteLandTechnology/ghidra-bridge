@@ -108,14 +108,14 @@ class AnalysisTelemetryAndValidationTest {
   }
 
   @Test
-  void keepsErrorNullWhenTaskIsCancelled() {
+  void recordsCancellationReasonAndMessageWhenTaskIsCancelled() {
     AnalysisTask cancelledTask = new AnalysisTask(() -> false, AnalysisTaskMonitor::cancel);
     cancelledTask.run();
 
     AnalysisResource snapshot = cancelledTask.snapshot();
     assertEquals(AnalysisResource.Status.CANCELLED, snapshot.status());
     assertEquals("Analysis cancelled", snapshot.message());
-    assertNull(snapshot.error());
+    assertEquals("analysis cancelled", snapshot.error());
   }
 
   @Test
@@ -434,7 +434,7 @@ class AnalysisTelemetryAndValidationTest {
     guiCancelledTask.run();
     assertEquals(AnalysisResource.Status.CANCELLED, guiCancelledTask.snapshot().status());
     assertEquals("Analysis cancelled", guiCancelledTask.snapshot().message());
-    assertNull(guiCancelledTask.snapshot().error());
+    assertEquals("analysis cancelled", guiCancelledTask.snapshot().error());
 
     RecordingTaskMonitor bridgeCancelledGuiMonitor = new RecordingTaskMonitor();
     FakePluginTool bridgeCancelledTool =
@@ -460,7 +460,7 @@ class AnalysisTelemetryAndValidationTest {
     bridgeCancelledRef.set(bridgeCancelledTask);
     bridgeCancelledTask.run();
     assertEquals(AnalysisResource.Status.CANCELLED, bridgeCancelledTask.snapshot().status());
-    assertNull(bridgeCancelledTask.snapshot().error());
+    assertEquals("analysis cancelled", bridgeCancelledTask.snapshot().error());
 
     FakePluginTool cancelledBeforeRunTool =
         new FakePluginTool((command, target) -> command.taskCompleted());
@@ -473,7 +473,7 @@ class AnalysisTelemetryAndValidationTest {
     queuedCancelTask.run();
     assertEquals(AnalysisResource.Status.CANCELLED, queuedCancelTask.snapshot().status());
     assertEquals("Analysis cancelled", queuedCancelTask.snapshot().message());
-    assertNull(queuedCancelTask.snapshot().error());
+    assertEquals("analysis cancelled", queuedCancelTask.snapshot().error());
 
     FakePluginTool disposedBeforeRunTool =
         new FakePluginTool((command, target) -> command.dispose());
@@ -485,7 +485,7 @@ class AnalysisTelemetryAndValidationTest {
     disposedRef.set(disposedTask);
     disposedTask.run();
     assertEquals(AnalysisResource.Status.CANCELLED, disposedTask.snapshot().status());
-    assertNull(disposedTask.snapshot().error());
+    assertEquals("analysis cancelled", disposedTask.snapshot().error());
 
     FakePluginTool failingTool =
         new FakePluginTool(
@@ -568,7 +568,7 @@ class AnalysisTelemetryAndValidationTest {
       AnalysisResource cancelledSnapshot = task.snapshot();
       assertEquals(AnalysisResource.Status.CANCELLED, cancelledSnapshot.status());
       assertEquals("Analysis cancelled", cancelledSnapshot.message());
-      assertNull(cancelledSnapshot.error());
+      assertEquals("analysis cancelled", cancelledSnapshot.error());
 
       releaseGuiQueue.countDown();
       assertTrue(drainedSkippedCommand.await(5, TimeUnit.SECONDS));
@@ -595,7 +595,7 @@ class AnalysisTelemetryAndValidationTest {
     droppedImmediatelyTask.run();
     assertEquals(AnalysisResource.Status.CANCELLED, droppedImmediatelyTask.snapshot().status());
     assertEquals("Analysis cancelled", droppedImmediatelyTask.snapshot().message());
-    assertNull(droppedImmediatelyTask.snapshot().error());
+    assertEquals("analysis cancelled", droppedImmediatelyTask.snapshot().error());
 
     ExecutorService taskExecutor = Executors.newSingleThreadExecutor();
     ExecutorService guiExecutor = Executors.newSingleThreadExecutor();
@@ -616,7 +616,7 @@ class AnalysisTelemetryAndValidationTest {
       toolBusy.set(false);
       clearedFuture.get(5, TimeUnit.SECONDS);
       assertEquals(AnalysisResource.Status.CANCELLED, clearedQueueTask.snapshot().status());
-      assertNull(clearedQueueTask.snapshot().error());
+      assertEquals("analysis cancelled", clearedQueueTask.snapshot().error());
 
       ClosableProgramStub closableProgram = new ClosableProgramStub();
       CountDownLatch queuedOnOpenProgram = new CountDownLatch(1);
@@ -637,7 +637,7 @@ class AnalysisTelemetryAndValidationTest {
       closableProgram.close();
       closedProgramFuture.get(5, TimeUnit.SECONDS);
       assertEquals(AnalysisResource.Status.CANCELLED, closedProgramTask.snapshot().status());
-      assertNull(closedProgramTask.snapshot().error());
+      assertEquals("analysis cancelled", closedProgramTask.snapshot().error());
 
       RecordingTaskMonitor runningGuiMonitor = new RecordingTaskMonitor();
       AtomicReference<BackgroundCommand<Program>> runningCommandRef = new AtomicReference<>();
@@ -690,7 +690,7 @@ class AnalysisTelemetryAndValidationTest {
       assertTrue(observedCancelBeforeExit.get());
       assertEquals(AnalysisResource.Status.CANCELLED, concurrentDisposeTask.snapshot().status());
       assertEquals("Analysis cancelled", concurrentDisposeTask.snapshot().message());
-      assertNull(concurrentDisposeTask.snapshot().error());
+      assertEquals("analysis cancelled", concurrentDisposeTask.snapshot().error());
     } finally {
       guiExecutor.shutdownNow();
       taskExecutor.shutdownNow();
@@ -728,6 +728,7 @@ class AnalysisTelemetryAndValidationTest {
     cancelDisabledRef.set(cancelDisabledTask);
     cancelDisabledTask.run();
     assertEquals(AnalysisResource.Status.CANCELLED, cancelDisabledTask.snapshot().status());
+    assertEquals("analysis cancelled", cancelDisabledTask.snapshot().error());
     assertTrue(sharedGuiMonitor.isCancelEnabled());
 
     RecordingTaskMonitor reusedGuiMonitor = new RecordingTaskMonitor();

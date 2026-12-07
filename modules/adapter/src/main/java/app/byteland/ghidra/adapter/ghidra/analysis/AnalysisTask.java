@@ -27,6 +27,8 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 final class AnalysisTask {
+  private static final String CANCELLED_ERROR = "analysis cancelled";
+
   private final String id = UUID.randomUUID().toString();
   private final BooleanSupplier analyzed;
   private final TaskBody body;
@@ -55,7 +57,7 @@ final class AnalysisTask {
         () -> {
           operation.accept(monitor);
           if (monitor.isCancelled()) {
-            return new TaskOutcome(AnalysisResource.Status.CANCELLED, null);
+            return new TaskOutcome(AnalysisResource.Status.CANCELLED, CANCELLED_ERROR);
           }
           return new TaskOutcome(AnalysisResource.Status.COMPLETED, null);
         };
@@ -94,28 +96,31 @@ final class AnalysisTask {
         monitor.setMessage("Initializing analysis");
         if (monitor.isCancelled()) {
           terminalStatus = AnalysisResource.Status.CANCELLED;
-          return new TaskOutcome(terminalStatus, null);
-        }
-        if (manager.isAnalyzing()) {
-          throw new IllegalStateException(
-              "Ghidra analysis started before the bridge task acquired the analysis manager");
-        }
-        if (optionChange != null) {
-          previousAnalysisOptions = optionChange.previous();
-          applyAnalyzerSelection(context, program, optionChange.updates());
-        }
-        if (monitor.isCancelled()) {
-          terminalStatus = AnalysisResource.Status.CANCELLED;
+          terminalError = CANCELLED_ERROR;
         } else {
-          monitor.setIndeterminate(true);
-          monitor.setMessage("Running analysis");
-          manager.initializeOptions();
-          runAnalysis(manager, program);
-          AnalysisManagerWait.awaitIdle(manager);
-          if (monitor.isCancelled() || managerCancelled.get()) {
+          if (manager.isAnalyzing()) {
+            throw new IllegalStateException(
+                "Ghidra analysis started before the bridge task acquired the analysis manager");
+          }
+          if (optionChange != null) {
+            previousAnalysisOptions = optionChange.previous();
+            applyAnalyzerSelection(context, program, optionChange.updates());
+          }
+          if (monitor.isCancelled()) {
             terminalStatus = AnalysisResource.Status.CANCELLED;
+            terminalError = CANCELLED_ERROR;
           } else {
-            terminalStatus = AnalysisResource.Status.COMPLETED;
+            monitor.setIndeterminate(true);
+            monitor.setMessage("Running analysis");
+            manager.initializeOptions();
+            runAnalysis(manager, program);
+            AnalysisManagerWait.awaitIdle(manager);
+            if (monitor.isCancelled() || managerCancelled.get()) {
+              terminalStatus = AnalysisResource.Status.CANCELLED;
+              terminalError = CANCELLED_ERROR;
+            } else {
+              terminalStatus = AnalysisResource.Status.COMPLETED;
+            }
           }
         }
       } catch (RuntimeException failure) {
@@ -139,7 +144,7 @@ final class AnalysisTask {
       }
       if (terminalStatus == AnalysisResource.Status.COMPLETED) {
         if (monitor.isCancelled()) {
-          return new TaskOutcome(AnalysisResource.Status.CANCELLED, null);
+          return new TaskOutcome(AnalysisResource.Status.CANCELLED, CANCELLED_ERROR);
         }
         try {
           context.withProgramTransaction(
@@ -171,7 +176,7 @@ final class AnalysisTask {
     AnalysisResource.Status currentStatus = status;
     boolean terminal = currentStatus != AnalysisResource.Status.RUNNING;
     Long finished = terminal ? completedAt : null;
-    String currentError = currentStatus == AnalysisResource.Status.FAILED ? error : null;
+    String currentError = terminal ? error : null;
     return new AnalysisResource(
         AnalysisResource.Kind.BRIDGE,
         currentStatus,
@@ -191,13 +196,16 @@ final class AnalysisTask {
   private void publish(TaskOutcome outcome) {
     if (outcome.status() == AnalysisResource.Status.COMPLETED) {
       monitor.setMessage("Analysis completed");
+      error = null;
     } else if (outcome.status() == AnalysisResource.Status.CANCELLED) {
       monitor.setMessage("Analysis cancelled");
+      String normalized = normalizeMessage(outcome.error());
+      error = normalized == null ? CANCELLED_ERROR : normalized;
+    } else if (outcome.status() == AnalysisResource.Status.FAILED) {
+      error = normalizeMessage(outcome.error());
+    } else {
+      error = null;
     }
-    error =
-        outcome.status() == AnalysisResource.Status.FAILED
-            ? normalizeMessage(outcome.error())
-            : null;
     completedAt = System.currentTimeMillis();
     status = outcome.status();
   }
