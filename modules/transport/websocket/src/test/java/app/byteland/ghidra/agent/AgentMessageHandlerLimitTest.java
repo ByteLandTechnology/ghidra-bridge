@@ -70,6 +70,8 @@ class AgentMessageHandlerLimitTest {
                     null,
                     null,
                     null,
+                    null,
+                    null,
                     null));
     TransactionRunner transactions =
         new TransactionRunner() {

@@ -635,6 +635,8 @@ class BatchMethodLimitTest {
                     null,
                     null,
                     null,
+                    null,
+                    null,
                     null));
     BridgeServices services =
         new BridgeServices(
@@ -871,6 +873,8 @@ class BatchMethodLimitTest {
                     AnalysisResource.Kind.GHIDRA,
                     AnalysisResource.Status.IDLE,
                     false,
+                    null,
+                    null,
                     null,
                     null,
                     null,

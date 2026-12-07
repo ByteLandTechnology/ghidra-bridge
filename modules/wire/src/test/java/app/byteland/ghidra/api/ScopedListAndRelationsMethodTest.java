@@ -313,6 +313,8 @@ class ScopedListAndRelationsMethodTest {
                     null,
                     null,
                     null,
+                    null,
+                    null,
                     null));
     TransactionRunner transaction =
         new TransactionRunner() {

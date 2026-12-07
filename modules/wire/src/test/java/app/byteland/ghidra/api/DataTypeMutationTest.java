@@ -401,6 +401,8 @@ class DataTypeMutationTest {
                     null,
                     null,
                     null,
+                    null,
+                    null,
                     null));
     TransactionRunner transaction =
         new TransactionRunner() {
