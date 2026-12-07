@@ -20,7 +20,7 @@ import ghidra.program.model.listing.Program;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
-class MemoryMutationsTest {
+class MemoryBlockMutationsTest {
   @Test
   void createMemoryBlockPadsTrailingBytesWithFillByteOrZero() {
     try (ProgramHolder holder = GhidraTestSupport.createX64Program("memory-mutations-test")) {
