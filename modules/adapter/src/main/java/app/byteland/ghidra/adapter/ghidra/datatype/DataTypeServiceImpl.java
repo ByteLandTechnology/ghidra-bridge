@@ -108,6 +108,13 @@ public final class DataTypeServiceImpl implements DataTypeService {
   }
 
   @Override
+  public List<DataTypeResource> parseCDeclarations(
+      String declarations, String categoryPath, ConflictMode conflictMode) {
+    return CDeclarationParser.parseAndStore(
+        dataTypeManager(), declarations, categoryPath, conflictMode);
+  }
+
+  @Override
   public boolean deleteDataType(String path) {
     return dataTypeManager().remove(requireDataType(path));
   }
